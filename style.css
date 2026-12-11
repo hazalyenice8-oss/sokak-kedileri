@@ -1,0 +1,182 @@
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  background-color: #f4f1ea;
+  color: #2b2b2b;
+  min-height: 100vh;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding: 16px;
+}
+
+.oyun-kapsayici {
+  width: 100%;
+  max-width: 460px;
+  background-color: #ffffff;
+  border: 1px solid #ddd6c8;
+  border-radius: 12px;
+  overflow: hidden;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.06);
+}
+
+.ust-panel {
+  background-color: #faf7f0;
+  border-bottom: 1px solid #e6dfd1;
+  padding: 16px;
+}
+
+.oyun-baslik {
+  font-size: 1.25rem;
+  margin-bottom: 10px;
+}
+
+.durum-ozeti {
+  display: flex;
+  gap: 16px;
+  font-size: 0.95rem;
+}
+
+.durum-etiketi {
+  background-color: #efe9dc;
+  padding: 6px 10px;
+  border-radius: 6px;
+}
+
+.ekran-menu {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  border-bottom: 1px solid #e6dfd1;
+}
+
+.menu-buton {
+  border: none;
+  background-color: #f6f2e9;
+  padding: 12px;
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: #555555;
+  cursor: pointer;
+  border-right: 1px solid #e6dfd1;
+}
+
+.menu-buton:last-child {
+  border-right: none;
+}
+
+.menu-buton.aktif {
+  background-color: #ffffff;
+  color: #1f1f1f;
+  box-shadow: inset 0 -3px 0 #d97736;
+}
+
+.ekran-alani {
+  padding: 20px 16px;
+}
+
+.ekran {
+  display: none;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.ekran.aktif {
+  display: flex;
+}
+
+.ekran h2 {
+  font-size: 1.15rem;
+}
+
+.gorsel-placeholder {
+  width: 100%;
+  height: 160px;
+  border: 2px dashed #c8bfb0;
+  border-radius: 10px;
+  background-color: #faf8f4;
+}
+
+.ekran-aciklama {
+  font-size: 0.95rem;
+  line-height: 1.5;
+  color: #4a4a4a;
+}
+
+.aclik-alani {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.aclik-baslik {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.95rem;
+}
+
+.aclik-cubugu-dis {
+  width: 100%;
+  height: 16px;
+  background-color: #eae4d8;
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.aclik-cubugu-ic {
+  height: 100%;
+  width: 40%;
+  background-color: #d97736;
+  transition: width 0.25s ease;
+}
+
+.ana-buton,
+.ikincil-buton {
+  padding: 12px 16px;
+  border: none;
+  border-radius: 8px;
+  font-size: 1rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.ana-buton {
+  background-color: #d97736;
+  color: #ffffff;
+}
+
+.ana-buton:hover:not(:disabled) {
+  background-color: #c26427;
+}
+
+.ana-buton:disabled {
+  background-color: #d8cfc2;
+  color: #7a7368;
+  cursor: not-allowed;
+}
+
+.ikincil-buton {
+  background-color: #ece6da;
+  color: #3a3a3a;
+  font-size: 0.9rem;
+}
+
+.ikincil-buton:hover {
+  background-color: #dfd7c7;
+}
+
+.alt-panel {
+  border-top: 1px solid #e6dfd1;
+  background-color: #faf7f0;
+  padding: 12px 16px;
+}
+
+.bilgi-mesaji {
+  font-size: 0.9rem;
+  color: #555555;
+  min-height: 1.2em;
+}

@@ -1,6 +1,67 @@
 <!DOCTYPE html>
-<html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sokak Kedileri - Besleme Oyunu</title>
+  <link rel="stylesheet" href="style.css">
+</head>
 <body>
-  <h1>Merhaba</h1>
+  <div class="oyun-kapsayici">
+    <header class="ust-panel">
+      <h1 class="oyun-baslik">Sokak Kedileri</h1>
+      <div class="durum-ozeti">
+        <span class="durum-etiketi">Para: <strong id="para-degeri">50</strong></span>
+        <span class="durum-etiketi">Mama Stoğu: <strong id="mama-degeri">0</strong></span>
+      </div>
+    </header>
+
+    <nav class="ekran-menu" aria-label="Ekran seçimi">
+      <button type="button" class="menu-buton aktif" data-ekran="ev">Ev</button>
+      <button type="button" class="menu-buton" data-ekran="market">Market</button>
+      <button type="button" class="menu-buton" data-ekran="sokak">Sokak</button>
+    </nav>
+
+    <main class="ekran-alani">
+      <section id="ekran-ev" class="ekran aktif">
+        <h2>Ev</h2>
+        <div class="gorsel-placeholder" aria-label="Ev görseli alanı"></div>
+        <p class="ekran-aciklama">
+          Burası senin evin. Markete gidip mama alabilir, ardından sokaktaki kediyi besleyebilirsin.
+        </p>
+        <button type="button" id="sifirla-buton" class="ikincil-buton">Oyunu Sıfırla</button>
+      </section>
+
+      <section id="ekran-market" class="ekran">
+        <h2>Market</h2>
+        <div class="gorsel-placeholder" aria-label="Market görseli alanı"></div>
+        <p class="ekran-aciklama">
+          1 adet kedi maması fiyatı: <strong id="mama-fiyat-etiketi">10</strong> para.
+        </p>
+        <button type="button" id="mama-al-buton" class="ana-buton">Mama Al</button>
+      </section>
+
+      <section id="ekran-sokak" class="ekran">
+        <h2>Sokak</h2>
+        <div class="gorsel-placeholder" aria-label="Sokak ve kedi görseli alanı"></div>
+        <div class="aclik-alani">
+          <div class="aclik-baslik">
+            <span>Kedinin Açlığı</span>
+            <strong id="aclik-degeri">40 / 100</strong>
+          </div>
+          <div class="aclik-cubugu-dis">
+            <div id="aclik-cubugu-ic" class="aclik-cubugu-ic"></div>
+          </div>
+        </div>
+        <button type="button" id="besle-buton" class="ana-buton">Besle</button>
+      </section>
+    </main>
+
+    <footer class="alt-panel">
+      <p id="bilgi-mesaji" class="bilgi-mesaji" aria-live="polite">Hazır.</p>
+    </footer>
+  </div>
+
+  <script src="app.js" defer></script>
 </body>
 </html>
