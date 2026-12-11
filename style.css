@@ -34,3 +34,10 @@ footer{padding:0 18px 16px}
 @keyframes walkin{from{transform:translateX(-150px)}}
 @keyframes wag{from{transform:rotate(-10deg)}to{transform:rotate(14deg)}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+#quest{margin:0;padding:10px 18px;border-top:1px solid var(--line);color:var(--amber);font-weight:600;min-height:2.6em}
+#stage{transition:opacity .22s}
+#hint{margin:0;padding:8px 18px;min-height:2.4em;color:var(--mute)}
+#pad{display:flex;gap:10px;justify-content:center;padding:4px 18px}
+#pad button{width:64px;height:48px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--text);font-size:1.2rem;touch-action:none}
+@media (pointer:fine){#pad{display:none}}
+footer{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;color:var(--mute);font-size:.9rem}
