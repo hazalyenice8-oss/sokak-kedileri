@@ -1,29 +1,42 @@
 const STORAGE_KEY = "street_cats_state";
 const INITIAL_MONEY = 50;
 const INITIAL_FOOD = 0;
-const INITIAL_HUNGER = 40;
+const DEFAULT_INITIAL_HUNGER = 40;
 const FOOD_PRICE = 10;
 const FEED_HUNGER_REDUCTION = 20;
 const HUNGER_INCREASE_STEP = 1;
 const HUNGER_TIMER_MS = 3000;
 const VALID_SCREENS = ["home", "market", "street"];
-const CAT_HAPPY_IMAGE = "assets/cats/cat-orange-happy.png";
-const CAT_SAD_IMAGE = "assets/cats/cat-orange-sad.png";
 const CAT_SAD_THRESHOLD = 50;
 const FEED_FEEDBACK_DURATION_MS = 2500;
+const CAT_IMAGE_OVERRIDES = {
+  "black-sad": {
+    primary: "assets/cats/cat-black-sad (2).png",
+    fallback: "assets/cats/cat-black-sad.png"
+  }
+};
 
 let gameState = createDefaultState();
 let hungerTimerId = null;
 let feedFeedbackTimerId = null;
 
-// Creates the initial game state with default values.
-function createDefaultState() {
-  return {
-    money: INITIAL_MONEY,
-    food: INITIAL_FOOD,
-    hunger: INITIAL_HUNGER,
-    activeScreen: "home"
-  };
+// Returns the configured list of cats from data.js.
+function getCatsList() {
+  if (typeof CATS_DATA !== "undefined" && Array.isArray(CATS_DATA)) {
+    return CATS_DATA;
+  }
+  return [];
+}
+
+// Finds a cat definition by its unique id.
+function findCatById(catId) {
+  const cats = getCatsList();
+  for (let i = 0; i < cats.length; i += 1) {
+    if (cats[i].id === catId) {
+      return cats[i];
+    }
+  }
+  return null;
 }
 
 // Clamps a number between the specified minimum and maximum bounds.
@@ -35,6 +48,32 @@ function clampNumber(value, min, max) {
     return max;
   }
   return value;
+}
+
+// Creates the default hunger map keyed by each cat's id.
+function createDefaultCatsHunger() {
+  const catsHunger = {};
+  const cats = getCatsList();
+
+  for (let i = 0; i < cats.length; i += 1) {
+    const cat = cats[i];
+    const initialValue = Number.isFinite(cat.initialHunger)
+      ? cat.initialHunger
+      : DEFAULT_INITIAL_HUNGER;
+    catsHunger[cat.id] = clampNumber(initialValue, 0, 100);
+  }
+
+  return catsHunger;
+}
+
+// Creates the initial game state with default values.
+function createDefaultState() {
+  return {
+    money: INITIAL_MONEY,
+    food: INITIAL_FOOD,
+    catsHunger: createDefaultCatsHunger(),
+    activeScreen: "home"
+  };
 }
 
 // Safely loads the saved game state from localStorage.
@@ -50,17 +89,28 @@ function loadState() {
 
     const money = Number.isFinite(data.money) ? Math.max(0, data.money) : defaults.money;
     const food = Number.isFinite(data.food) ? Math.max(0, data.food) : defaults.food;
-    const hunger = Number.isFinite(data.hunger)
-      ? clampNumber(data.hunger, 0, 100)
-      : defaults.hunger;
     const activeScreen = VALID_SCREENS.includes(data.activeScreen)
       ? data.activeScreen
       : defaults.activeScreen;
 
+    const catsHunger = createDefaultCatsHunger();
+    const savedCatsHunger =
+      data.catsHunger && typeof data.catsHunger === "object" ? data.catsHunger : null;
+    const cats = getCatsList();
+
+    for (let i = 0; i < cats.length; i += 1) {
+      const cat = cats[i];
+      if (savedCatsHunger && Number.isFinite(savedCatsHunger[cat.id])) {
+        catsHunger[cat.id] = clampNumber(savedCatsHunger[cat.id], 0, 100);
+      } else if (!savedCatsHunger && cat.id === "orange" && Number.isFinite(data.hunger)) {
+        catsHunger[cat.id] = clampNumber(data.hunger, 0, 100);
+      }
+    }
+
     return {
       money: money,
       food: food,
-      hunger: hunger,
+      catsHunger: catsHunger,
       activeScreen: activeScreen
     };
   } catch (error) {
@@ -77,6 +127,19 @@ function saveState() {
   }
 }
 
+// Returns the current clamped hunger value for a given cat id.
+function getCatHunger(catId) {
+  const value = gameState.catsHunger ? gameState.catsHunger[catId] : undefined;
+  if (Number.isFinite(value)) {
+    return clampNumber(value, 0, 100);
+  }
+  const cat = findCatById(catId);
+  const fallback = cat && Number.isFinite(cat.initialHunger)
+    ? cat.initialHunger
+    : DEFAULT_INITIAL_HUNGER;
+  return clampNumber(fallback, 0, 100);
+}
+
 // Displays a short status message in the bottom panel.
 function showMessage(text) {
   const messageEl = document.getElementById("status-message");
@@ -85,20 +148,38 @@ function showMessage(text) {
   }
 }
 
-// Reveals an image when loaded or keeps it hidden so the grey placeholder stays visible.
-function bindImageState(imageEl) {
-  if (!imageEl) {
+// Attempts a fallback image source if defined, otherwise hides the broken image.
+function handleImageError(imageEl) {
+  const fallbackSrc = imageEl.dataset.fallbackSrc;
+  if (fallbackSrc && imageEl.dataset.fallbackTried !== "true") {
+    imageEl.dataset.fallbackTried = "true";
+    imageEl.classList.remove("loaded");
+    imageEl.src = fallbackSrc;
     return;
   }
 
+  imageEl.classList.remove("loaded");
+}
+
+// Reveals an image when loaded or keeps it hidden so the grey placeholder stays visible.
+function bindImageState(imageEl) {
+  if (!imageEl || imageEl.dataset.boundImage === "true") {
+    return;
+  }
+
+  imageEl.dataset.boundImage = "true";
+
   function applyLoadedState() {
-    imageEl.classList.toggle("loaded", imageEl.naturalWidth > 0);
+    if (imageEl.naturalWidth > 0) {
+      imageEl.classList.add("loaded");
+    } else {
+      handleImageError(imageEl);
+    }
   }
 
   imageEl.addEventListener("load", applyLoadedState);
-
   imageEl.addEventListener("error", function () {
-    imageEl.classList.remove("loaded");
+    handleImageError(imageEl);
   });
 
   if (imageEl.getAttribute("src") && imageEl.complete) {
@@ -106,21 +187,136 @@ function bindImageState(imageEl) {
   }
 }
 
-// Selects the happy or sad cat image based on the current hunger value.
-function updateCatImage() {
-  const catImage = document.getElementById("cat-image");
-  if (!catImage) {
+// Resolves primary and optional fallback image paths for a cat's color and hunger level.
+function getCatImageSources(cat, hunger) {
+  const mood = hunger > CAT_SAD_THRESHOLD ? "sad" : "happy";
+  const key = cat.color + "-" + mood;
+
+  if (CAT_IMAGE_OVERRIDES[key]) {
+    return CAT_IMAGE_OVERRIDES[key];
+  }
+
+  return {
+    primary: "assets/cats/cat-" + cat.color + "-" + mood + ".png",
+    fallback: ""
+  };
+}
+
+// Updates an image element source and resets loaded state until the new image loads.
+function setImageSource(imageEl, primarySrc, fallbackSrc) {
+  if (!imageEl || imageEl.dataset.targetSrc === primarySrc) {
     return;
   }
 
-  const targetSrc = gameState.hunger > CAT_SAD_THRESHOLD ? CAT_SAD_IMAGE : CAT_HAPPY_IMAGE;
-  if (catImage.dataset.targetSrc === targetSrc) {
+  imageEl.dataset.targetSrc = primarySrc;
+  imageEl.dataset.fallbackSrc = fallbackSrc || "";
+  imageEl.dataset.fallbackTried = "false";
+  imageEl.classList.remove("loaded");
+  imageEl.src = primarySrc;
+}
+
+// Renders the four cat cards inside the street screen grid.
+function renderCats() {
+  const catsGrid = document.getElementById("cats-grid");
+  if (!catsGrid) {
     return;
   }
 
-  catImage.dataset.targetSrc = targetSrc;
-  catImage.classList.remove("loaded");
-  catImage.src = targetSrc;
+  catsGrid.innerHTML = "";
+  const cats = getCatsList();
+
+  for (let i = 0; i < cats.length; i += 1) {
+    const cat = cats[i];
+
+    const card = document.createElement("article");
+    card.className = "cat-card";
+    card.dataset.catId = cat.id;
+
+    const nameEl = document.createElement("h3");
+    nameEl.className = "cat-name";
+    nameEl.textContent = cat.name;
+
+    const imageBox = document.createElement("div");
+    imageBox.className = "image-box cat-image-box";
+    imageBox.setAttribute("aria-label", cat.name + " image");
+
+    const imageEl = document.createElement("img");
+    imageEl.className = "image-content cat-image";
+    imageEl.alt = cat.name;
+    bindImageState(imageEl);
+    imageBox.appendChild(imageEl);
+
+    const hungerSection = document.createElement("div");
+    hungerSection.className = "hunger-section";
+
+    const hungerHeader = document.createElement("div");
+    hungerHeader.className = "hunger-header";
+
+    const hungerLabel = document.createElement("span");
+    hungerLabel.textContent = "Hunger";
+
+    const hungerValue = document.createElement("strong");
+    hungerValue.className = "cat-hunger-value";
+
+    hungerHeader.appendChild(hungerLabel);
+    hungerHeader.appendChild(hungerValue);
+
+    const barOuter = document.createElement("div");
+    barOuter.className = "hunger-bar-outer";
+
+    const barInner = document.createElement("div");
+    barInner.className = "hunger-bar-inner";
+    barOuter.appendChild(barInner);
+
+    hungerSection.appendChild(hungerHeader);
+    hungerSection.appendChild(barOuter);
+
+    const feedButton = document.createElement("button");
+    feedButton.type = "button";
+    feedButton.className = "primary-button feed-button";
+    feedButton.dataset.catId = cat.id;
+    feedButton.textContent = "Feed";
+
+    card.appendChild(nameEl);
+    card.appendChild(imageBox);
+    card.appendChild(hungerSection);
+    card.appendChild(feedButton);
+
+    catsGrid.appendChild(card);
+  }
+}
+
+// Updates the hunger values, progress bars, and mood images for all cats on the street screen.
+function updateCatsDisplay() {
+  const catsGrid = document.getElementById("cats-grid");
+  if (!catsGrid) {
+    return;
+  }
+
+  const cats = getCatsList();
+  for (let i = 0; i < cats.length; i += 1) {
+    const cat = cats[i];
+    const card = catsGrid.querySelector('.cat-card[data-cat-id="' + cat.id + '"]');
+    if (!card) {
+      continue;
+    }
+
+    const hunger = getCatHunger(cat.id);
+    const hungerEl = card.querySelector(".cat-hunger-value");
+    const hungerBar = card.querySelector(".hunger-bar-inner");
+    const catImage = card.querySelector(".cat-image");
+
+    if (hungerEl) {
+      hungerEl.textContent = hunger + " / 100";
+    }
+    if (hungerBar) {
+      hungerBar.style.width = hunger + "%";
+    }
+    if (catImage) {
+      const sources = getCatImageSources(cat, hunger);
+      setImageSource(catImage, sources.primary, sources.fallback);
+    }
+  }
 }
 
 // Hides the temporary feeding feedback message on the street screen.
@@ -198,25 +394,10 @@ function updateHeaderInfo() {
   }
 }
 
-// Updates the hunger text, progress bar, and cat image on the street screen.
-function updateHungerDisplay() {
-  const hungerEl = document.getElementById("hunger-value");
-  const hungerBar = document.getElementById("hunger-bar-inner");
-
-  if (hungerEl) {
-    hungerEl.textContent = gameState.hunger + " / 100";
-  }
-  if (hungerBar) {
-    hungerBar.style.width = gameState.hunger + "%";
-  }
-
-  updateCatImage();
-}
-
 // Refreshes all UI components to match the current game state.
 function updateUI() {
   updateHeaderInfo();
-  updateHungerDisplay();
+  updateCatsDisplay();
   switchScreen(gameState.activeScreen);
 }
 
@@ -234,35 +415,60 @@ function buyFood() {
   showMessage("Bought 1 cat food.");
 }
 
-// Uses one food item to reduce the cat's hunger when available.
-function feedCat() {
+// Uses one food item to reduce the selected cat's hunger when available.
+function feedCat(catId) {
+  const cat = findCatById(catId);
+  if (!cat) {
+    return;
+  }
+
   if (gameState.food <= 0) {
     showMessage("You have no food! Buy some at the market.");
     return;
   }
 
-  if (gameState.hunger <= 0) {
-    showMessage("The cat is already completely full.");
+  const currentHunger = getCatHunger(cat.id);
+  if (currentHunger <= 0) {
+    showMessage(cat.name + " is already completely full.");
     return;
   }
 
   gameState.food -= 1;
-  gameState.hunger = clampNumber(gameState.hunger - FEED_HUNGER_REDUCTION, 0, 100);
+  gameState.catsHunger[cat.id] = clampNumber(
+    currentHunger - FEED_HUNGER_REDUCTION,
+    0,
+    100
+  );
   saveState();
   updateUI();
-  showMessage("Cat fed.");
-  showFeedFeedback("Purred happily and ate its food!");
+  showMessage("Fed " + cat.name + ".");
+  showFeedFeedback(cat.name + " purred happily and ate its food!");
 }
 
-// Gradually increases the cat's hunger over time.
+// Gradually increases each cat's hunger over time.
 function increaseHunger() {
-  if (gameState.hunger >= 100) {
+  const cats = getCatsList();
+  let changed = false;
+
+  for (let i = 0; i < cats.length; i += 1) {
+    const cat = cats[i];
+    const currentHunger = getCatHunger(cat.id);
+    if (currentHunger < 100) {
+      gameState.catsHunger[cat.id] = clampNumber(
+        currentHunger + HUNGER_INCREASE_STEP,
+        0,
+        100
+      );
+      changed = true;
+    }
+  }
+
+  if (!changed) {
     return;
   }
 
-  gameState.hunger = clampNumber(gameState.hunger + HUNGER_INCREASE_STEP, 0, 100);
   saveState();
-  updateHungerDisplay();
+  updateCatsDisplay();
 }
 
 // Resets the game state back to default values and updates storage.
@@ -280,6 +486,16 @@ function handleNavClick(event) {
   switchScreen(selectedScreen);
 }
 
+// Handles clicks on individual cat feed buttons inside the street grid.
+function handleCatsGridClick(event) {
+  const feedButton = event.target.closest(".feed-button");
+  if (!feedButton) {
+    return;
+  }
+
+  feedCat(feedButton.dataset.catId);
+}
+
 // Binds click and image load/error listeners across the page.
 function bindEventListeners() {
   const navButtons = document.querySelectorAll(".nav-button");
@@ -292,9 +508,9 @@ function bindEventListeners() {
     buyFoodButton.addEventListener("click", buyFood);
   }
 
-  const feedButton = document.getElementById("feed-button");
-  if (feedButton) {
-    feedButton.addEventListener("click", feedCat);
+  const catsGrid = document.getElementById("cats-grid");
+  if (catsGrid) {
+    catsGrid.addEventListener("click", handleCatsGridClick);
   }
 
   const resetButton = document.getElementById("reset-button");
@@ -316,9 +532,10 @@ function startHungerTimer() {
   hungerTimerId = setInterval(increaseHunger, HUNGER_TIMER_MS);
 }
 
-// Loads saved state, attaches listeners, renders the UI, and starts the timer.
+// Loads saved state, renders cat cards, attaches listeners, and starts the timer.
 function initGame() {
   gameState = loadState();
+  renderCats();
   bindEventListeners();
   updateUI();
   startHungerTimer();

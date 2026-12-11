@@ -26,10 +26,10 @@
       <section id="screen-home" class="screen active">
         <h2>Home</h2>
         <div class="image-box place-image-box" aria-label="Home scene">
-          <img class="image-content place-image" src="assets/places/home.png" alt="Home scene">
+          <img class="image-content place-image" src="assets/places/home.jpg" data-fallback-src="assets/places/home.png" alt="Home scene">
         </div>
         <p class="screen-description">
-          This is your home. Visit the market to buy cat food, then feed the cat on the street.
+          This is your home. Visit the market to buy cat food, then feed the cats on the street.
         </p>
         <button type="button" id="reset-button" class="secondary-button">Reset Game</button>
       </section>
@@ -37,7 +37,7 @@
       <section id="screen-market" class="screen">
         <h2>Market</h2>
         <div class="image-box place-image-box" aria-label="Market scene">
-          <img class="image-content place-image" src="assets/places/market.png" alt="Market scene">
+          <img class="image-content place-image" src="assets/places/market.jpg" data-fallback-src="assets/places/market.png" alt="Market scene">
         </div>
         <p class="screen-description">
           1 cat food costs <strong id="food-price-label">10</strong> money.
@@ -48,21 +48,9 @@
       <section id="screen-street" class="screen">
         <h2>Street</h2>
         <div class="image-box place-image-box" aria-label="Street scene">
-          <img class="image-content place-image" src="assets/places/street.png" alt="Street scene">
+          <img class="image-content place-image" src="assets/places/street.jpg" data-fallback-src="assets/places/street.png" alt="Street scene">
         </div>
-        <div class="image-box cat-image-box" aria-label="Cat image">
-          <img id="cat-image" class="image-content cat-image" alt="Orange street cat">
-        </div>
-        <div class="hunger-section">
-          <div class="hunger-header">
-            <span>Cat's Hunger</span>
-            <strong id="hunger-value">40 / 100</strong>
-          </div>
-          <div class="hunger-bar-outer">
-            <div id="hunger-bar-inner" class="hunger-bar-inner"></div>
-          </div>
-        </div>
-        <button type="button" id="feed-button" class="primary-button">Feed</button>
+        <div id="cats-grid" class="cats-grid"></div>
         <p id="feed-feedback" class="feed-feedback" role="status" aria-live="polite" hidden></p>
       </section>
     </main>
@@ -72,6 +60,7 @@
     </footer>
   </div>
 
+  <script src="data.js" defer></script>
   <script src="app.js" defer></script>
 </body>
 </html>
