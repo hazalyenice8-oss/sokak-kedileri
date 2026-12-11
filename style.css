@@ -15,7 +15,7 @@ body {
   padding: 16px;
 }
 
-.oyun-kapsayici {
+.game-container {
   width: 100%;
   max-width: 460px;
   background-color: #ffffff;
@@ -25,36 +25,36 @@ body {
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.06);
 }
 
-.ust-panel {
+.top-panel {
   background-color: #faf7f0;
   border-bottom: 1px solid #e6dfd1;
   padding: 16px;
 }
 
-.oyun-baslik {
+.game-title {
   font-size: 1.25rem;
   margin-bottom: 10px;
 }
 
-.durum-ozeti {
+.status-summary {
   display: flex;
   gap: 16px;
   font-size: 0.95rem;
 }
 
-.durum-etiketi {
+.status-badge {
   background-color: #efe9dc;
   padding: 6px 10px;
   border-radius: 6px;
 }
 
-.ekran-menu {
+.screen-nav {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   border-bottom: 1px solid #e6dfd1;
 }
 
-.menu-buton {
+.nav-button {
   border: none;
   background-color: #f6f2e9;
   padding: 12px;
@@ -65,61 +65,100 @@ body {
   border-right: 1px solid #e6dfd1;
 }
 
-.menu-buton:last-child {
+.nav-button:last-child {
   border-right: none;
 }
 
-.menu-buton.aktif {
+.nav-button.active {
   background-color: #ffffff;
   color: #1f1f1f;
   box-shadow: inset 0 -3px 0 #d97736;
 }
 
-.ekran-alani {
+.screen-area {
   padding: 20px 16px;
 }
 
-.ekran {
+.screen {
   display: none;
   flex-direction: column;
   gap: 16px;
 }
 
-.ekran.aktif {
+.screen.active {
   display: flex;
 }
 
-.ekran h2 {
+.screen h2 {
   font-size: 1.15rem;
 }
 
-.gorsel-placeholder {
-  width: 100%;
-  height: 160px;
-  border: 2px dashed #c8bfb0;
+.image-box {
+  background-color: #d3d3d3;
   border-radius: 10px;
-  background-color: #faf8f4;
+  overflow: hidden;
+  border: 1px solid #c2c2c2;
 }
 
-.ekran-aciklama {
+.place-image-box {
+  width: 100%;
+  height: 160px;
+}
+
+.cat-image-box {
+  width: 140px;
+  height: 140px;
+  margin: 0 auto;
+}
+
+.image-content {
+  display: none;
+  width: 100%;
+  height: 100%;
+}
+
+.image-content.loaded {
+  display: block;
+}
+
+.place-image {
+  object-fit: cover;
+}
+
+.cat-image {
+  object-fit: contain;
+}
+
+.feed-feedback {
+  background-color: #fff4e6;
+  border: 1px solid #f0cfa6;
+  color: #8c4616;
+  border-radius: 8px;
+  padding: 10px 12px;
+  font-size: 0.92rem;
+  font-weight: 600;
+  text-align: center;
+}
+
+.screen-description {
   font-size: 0.95rem;
   line-height: 1.5;
   color: #4a4a4a;
 }
 
-.aclik-alani {
+.hunger-section {
   display: flex;
   flex-direction: column;
   gap: 8px;
 }
 
-.aclik-baslik {
+.hunger-header {
   display: flex;
   justify-content: space-between;
   font-size: 0.95rem;
 }
 
-.aclik-cubugu-dis {
+.hunger-bar-outer {
   width: 100%;
   height: 16px;
   background-color: #eae4d8;
@@ -127,15 +166,15 @@ body {
   overflow: hidden;
 }
 
-.aclik-cubugu-ic {
+.hunger-bar-inner {
   height: 100%;
   width: 40%;
   background-color: #d97736;
   transition: width 0.25s ease;
 }
 
-.ana-buton,
-.ikincil-buton {
+.primary-button,
+.secondary-button {
   padding: 12px 16px;
   border: none;
   border-radius: 8px;
@@ -144,38 +183,38 @@ body {
   cursor: pointer;
 }
 
-.ana-buton {
+.primary-button {
   background-color: #d97736;
   color: #ffffff;
 }
 
-.ana-buton:hover:not(:disabled) {
+.primary-button:hover:not(:disabled) {
   background-color: #c26427;
 }
 
-.ana-buton:disabled {
+.primary-button:disabled {
   background-color: #d8cfc2;
   color: #7a7368;
   cursor: not-allowed;
 }
 
-.ikincil-buton {
+.secondary-button {
   background-color: #ece6da;
   color: #3a3a3a;
   font-size: 0.9rem;
 }
 
-.ikincil-buton:hover {
+.secondary-button:hover {
   background-color: #dfd7c7;
 }
 
-.alt-panel {
+.bottom-panel {
   border-top: 1px solid #e6dfd1;
   background-color: #faf7f0;
   padding: 12px 16px;
 }
 
-.bilgi-mesaji {
+.status-message {
   font-size: 0.9rem;
   color: #555555;
   min-height: 1.2em;

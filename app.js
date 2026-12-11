@@ -1,242 +1,327 @@
-const KAYIT_ANAHTARI = "sokak_kedileri_durum";
-const BASLANGIC_PARA = 50;
-const BASLANGIC_MAMA = 0;
-const BASLANGIC_ACLIK = 40;
-const MAMA_FIYATI = 10;
-const BESLEME_AZALTMA = 20;
-const ZAMANLA_ARTIS = 1;
-const ACLIK_ZAMANLAYICI_MS = 3000;
-const GECERLI_EKRANLAR = ["ev", "market", "sokak"];
+const STORAGE_KEY = "street_cats_state";
+const INITIAL_MONEY = 50;
+const INITIAL_FOOD = 0;
+const INITIAL_HUNGER = 40;
+const FOOD_PRICE = 10;
+const FEED_HUNGER_REDUCTION = 20;
+const HUNGER_INCREASE_STEP = 1;
+const HUNGER_TIMER_MS = 3000;
+const VALID_SCREENS = ["home", "market", "street"];
+const CAT_HAPPY_IMAGE = "assets/cats/cat-orange-happy.png";
+const CAT_SAD_IMAGE = "assets/cats/cat-orange-sad.png";
+const CAT_SAD_THRESHOLD = 50;
+const FEED_FEEDBACK_DURATION_MS = 2500;
 
-let oyunDurumu = varsayilanDurumOlustur();
-let aclikZamanlayiciId = null;
+let gameState = createDefaultState();
+let hungerTimerId = null;
+let feedFeedbackTimerId = null;
 
-// Oyunun başlangıç durumunu varsayılan değerlerle oluşturur.
-function varsayilanDurumOlustur() {
+// Creates the initial game state with default values.
+function createDefaultState() {
   return {
-    para: BASLANGIC_PARA,
-    mama: BASLANGIC_MAMA,
-    aclik: BASLANGIC_ACLIK,
-    aktifEkran: "ev"
+    money: INITIAL_MONEY,
+    food: INITIAL_FOOD,
+    hunger: INITIAL_HUNGER,
+    activeScreen: "home"
   };
 }
 
-// Verilen sayıyı belirtilen alt ve üst sınırlar arasında tutar.
-function sayiyiSinirla(deger, min, max) {
-  if (deger < min) {
+// Clamps a number between the specified minimum and maximum bounds.
+function clampNumber(value, min, max) {
+  if (value < min) {
     return min;
   }
-  if (deger > max) {
+  if (value > max) {
     return max;
   }
-  return deger;
+  return value;
 }
 
-// Kayıtlı oyun durumunu localStorage üzerinden güvenli şekilde yükler.
-function durumuYukle() {
+// Safely loads the saved game state from localStorage.
+function loadState() {
   try {
-    const kayitliMetin = localStorage.getItem(KAYIT_ANAHTARI);
-    if (!kayitliMetin) {
-      return varsayilanDurumOlustur();
+    const savedText = localStorage.getItem(STORAGE_KEY);
+    if (!savedText) {
+      return createDefaultState();
     }
 
-    const veri = JSON.parse(kayitliMetin);
-    const varsayilan = varsayilanDurumOlustur();
+    const data = JSON.parse(savedText);
+    const defaults = createDefaultState();
 
-    const para = Number.isFinite(veri.para) ? Math.max(0, veri.para) : varsayilan.para;
-    const mama = Number.isFinite(veri.mama) ? Math.max(0, veri.mama) : varsayilan.mama;
-    const aclik = Number.isFinite(veri.aclik)
-      ? sayiyiSinirla(veri.aclik, 0, 100)
-      : varsayilan.aclik;
-    const aktifEkran = GECERLI_EKRANLAR.includes(veri.aktifEkran)
-      ? veri.aktifEkran
-      : varsayilan.aktifEkran;
+    const money = Number.isFinite(data.money) ? Math.max(0, data.money) : defaults.money;
+    const food = Number.isFinite(data.food) ? Math.max(0, data.food) : defaults.food;
+    const hunger = Number.isFinite(data.hunger)
+      ? clampNumber(data.hunger, 0, 100)
+      : defaults.hunger;
+    const activeScreen = VALID_SCREENS.includes(data.activeScreen)
+      ? data.activeScreen
+      : defaults.activeScreen;
 
     return {
-      para: para,
-      mama: mama,
-      aclik: aclik,
-      aktifEkran: aktifEkran
+      money: money,
+      food: food,
+      hunger: hunger,
+      activeScreen: activeScreen
     };
-  } catch (hata) {
-    return varsayilanDurumOlustur();
+  } catch (error) {
+    return createDefaultState();
   }
 }
 
-// Güncel oyun durumunu localStorage içine kaydeder.
-function durumuKaydet() {
+// Saves the current game state to localStorage.
+function saveState() {
   try {
-    localStorage.setItem(KAYIT_ANAHTARI, JSON.stringify(oyunDurumu));
-  } catch (hata) {
-    // Depolama alanı kullanılamıyorsa sessizce devam et.
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(gameState));
+  } catch (error) {
+    // Continue silently if storage is unavailable.
   }
 }
 
-// Alt panelde kullanıcıya kısa bir bilgilendirme mesajı gösterir.
-function mesajGoster(metin) {
-  const mesajAlani = document.getElementById("bilgi-mesaji");
-  if (mesajAlani) {
-    mesajAlani.textContent = metin;
+// Displays a short status message in the bottom panel.
+function showMessage(text) {
+  const messageEl = document.getElementById("status-message");
+  if (messageEl) {
+    messageEl.textContent = text;
   }
 }
 
-// Seçilen ekranı görünür yapar ve menüdeki aktif butonu günceller.
-function ekranDegistir(ekranAdi) {
-  if (!GECERLI_EKRANLAR.includes(ekranAdi)) {
+// Reveals an image when loaded or keeps it hidden so the grey placeholder stays visible.
+function bindImageState(imageEl) {
+  if (!imageEl) {
     return;
   }
 
-  oyunDurumu.aktifEkran = ekranAdi;
-
-  const ekranlar = document.querySelectorAll(".ekran");
-  for (let i = 0; i < ekranlar.length; i += 1) {
-    const ekran = ekranlar[i];
-    const eslesiyor = ekran.id === "ekran-" + ekranAdi;
-    ekran.classList.toggle("aktif", eslesiyor);
+  function applyLoadedState() {
+    imageEl.classList.toggle("loaded", imageEl.naturalWidth > 0);
   }
 
-  const butonlar = document.querySelectorAll(".menu-buton");
-  for (let i = 0; i < butonlar.length; i += 1) {
-    const buton = butonlar[i];
-    const eslesiyor = buton.dataset.ekran === ekranAdi;
-    buton.classList.toggle("aktif", eslesiyor);
-  }
+  imageEl.addEventListener("load", applyLoadedState);
 
-  durumuKaydet();
-}
+  imageEl.addEventListener("error", function () {
+    imageEl.classList.remove("loaded");
+  });
 
-// Üst paneldeki para ve mama stoğu sayılarını günceller.
-function ustBilgileriGuncelle() {
-  const paraAlani = document.getElementById("para-degeri");
-  const mamaAlani = document.getElementById("mama-degeri");
-  const fiyatAlani = document.getElementById("mama-fiyat-etiketi");
-
-  if (paraAlani) {
-    paraAlani.textContent = String(oyunDurumu.para);
-  }
-  if (mamaAlani) {
-    mamaAlani.textContent = String(oyunDurumu.mama);
-  }
-  if (fiyatAlani) {
-    fiyatAlani.textContent = String(MAMA_FIYATI);
+  if (imageEl.getAttribute("src") && imageEl.complete) {
+    applyLoadedState();
   }
 }
 
-// Sokak ekranındaki açlık değerini ve ilerleme çubuğunu günceller.
-function aclikGosteriminiGuncelle() {
-  const aclikAlani = document.getElementById("aclik-degeri");
-  const aclikCubugu = document.getElementById("aclik-cubugu-ic");
-
-  if (aclikAlani) {
-    aclikAlani.textContent = oyunDurumu.aclik + " / 100";
-  }
-  if (aclikCubugu) {
-    aclikCubugu.style.width = oyunDurumu.aclik + "%";
-  }
-}
-
-// Tüm arayüz bileşenlerini güncel oyun durumuna göre yeniler.
-function arayuzuGuncelle() {
-  ustBilgileriGuncelle();
-  aclikGosteriminiGuncelle();
-  ekranDegistir(oyunDurumu.aktifEkran);
-}
-
-// Yeterli para varsa parayı azaltır ve mama stoğunu bir artırır.
-function mamaAl() {
-  if (oyunDurumu.para < MAMA_FIYATI) {
-    mesajGoster("Yeterli paran yok!");
+// Selects the happy or sad cat image based on the current hunger value.
+function updateCatImage() {
+  const catImage = document.getElementById("cat-image");
+  if (!catImage) {
     return;
   }
 
-  oyunDurumu.para -= MAMA_FIYATI;
-  oyunDurumu.mama += 1;
-  durumuKaydet();
-  arayuzuGuncelle();
-  mesajGoster("1 adet mama alındı.");
-}
-
-// Mama stoğu varsa stoğu azaltır ve kedinin açlığını düşürür.
-function kediyiBesle() {
-  if (oyunDurumu.mama <= 0) {
-    mesajGoster("Mama stoğun yok! Marketten mama al.");
+  const targetSrc = gameState.hunger > CAT_SAD_THRESHOLD ? CAT_SAD_IMAGE : CAT_HAPPY_IMAGE;
+  if (catImage.dataset.targetSrc === targetSrc) {
     return;
   }
 
-  if (oyunDurumu.aclik <= 0) {
-    mesajGoster("Kedi zaten tamamen tok.");
+  catImage.dataset.targetSrc = targetSrc;
+  catImage.classList.remove("loaded");
+  catImage.src = targetSrc;
+}
+
+// Hides the temporary feeding feedback message on the street screen.
+function hideFeedFeedback() {
+  if (feedFeedbackTimerId !== null) {
+    clearTimeout(feedFeedbackTimerId);
+    feedFeedbackTimerId = null;
+  }
+
+  const feedbackEl = document.getElementById("feed-feedback");
+  if (feedbackEl) {
+    feedbackEl.textContent = "";
+    feedbackEl.hidden = true;
+  }
+}
+
+// Shows a short, cheerful feeding feedback message on the street screen.
+function showFeedFeedback(text) {
+  const feedbackEl = document.getElementById("feed-feedback");
+  if (!feedbackEl) {
     return;
   }
 
-  oyunDurumu.mama -= 1;
-  oyunDurumu.aclik = sayiyiSinirla(oyunDurumu.aclik - BESLEME_AZALTMA, 0, 100);
-  durumuKaydet();
-  arayuzuGuncelle();
-  mesajGoster("Kedi beslendi.");
+  if (feedFeedbackTimerId !== null) {
+    clearTimeout(feedFeedbackTimerId);
+  }
+
+  feedbackEl.textContent = text;
+  feedbackEl.hidden = false;
+
+  feedFeedbackTimerId = setTimeout(function () {
+    hideFeedFeedback();
+  }, FEED_FEEDBACK_DURATION_MS);
 }
 
-// Kedinin açlık değerini zamanla yavaşça artırır.
-function acligiArtir() {
-  if (oyunDurumu.aclik >= 100) {
+// Makes the selected screen visible and updates the active navigation button.
+function switchScreen(screenName) {
+  if (!VALID_SCREENS.includes(screenName)) {
     return;
   }
 
-  oyunDurumu.aclik = sayiyiSinirla(oyunDurumu.aclik + ZAMANLA_ARTIS, 0, 100);
-  durumuKaydet();
-  aclikGosteriminiGuncelle();
-}
+  gameState.activeScreen = screenName;
 
-// Oyun durumunu başlangıç değerlerine döndürür ve kaydı günceller.
-function oyunuSifirla() {
-  oyunDurumu = varsayilanDurumOlustur();
-  durumuKaydet();
-  arayuzuGuncelle();
-  mesajGoster("Oyun başlangıç durumuna sıfırlandı.");
-}
-
-// Menü butonuna tıklandığında ilgili ekrana geçiş yapar.
-function menuTiklamasiniYonet(olay) {
-  const secilenEkran = olay.currentTarget.dataset.ekran;
-  ekranDegistir(secilenEkran);
-}
-
-// Sayfadaki menü ve oyun butonlarına tıklama olaylarını bağlar.
-function olayDinleyicileriniBagla() {
-  const menuButonlari = document.querySelectorAll(".menu-buton");
-  for (let i = 0; i < menuButonlari.length; i += 1) {
-    menuButonlari[i].addEventListener("click", menuTiklamasiniYonet);
+  const screens = document.querySelectorAll(".screen");
+  for (let i = 0; i < screens.length; i += 1) {
+    const screen = screens[i];
+    const isMatch = screen.id === "screen-" + screenName;
+    screen.classList.toggle("active", isMatch);
   }
 
-  const mamaAlButonu = document.getElementById("mama-al-buton");
-  if (mamaAlButonu) {
-    mamaAlButonu.addEventListener("click", mamaAl);
+  const buttons = document.querySelectorAll(".nav-button");
+  for (let i = 0; i < buttons.length; i += 1) {
+    const button = buttons[i];
+    const isMatch = button.dataset.screen === screenName;
+    button.classList.toggle("active", isMatch);
   }
 
-  const besleButonu = document.getElementById("besle-buton");
-  if (besleButonu) {
-    besleButonu.addEventListener("click", kediyiBesle);
-  }
+  saveState();
+}
 
-  const sifirlaButonu = document.getElementById("sifirla-buton");
-  if (sifirlaButonu) {
-    sifirlaButonu.addEventListener("click", oyunuSifirla);
+// Updates the money, food stock, and price labels in the UI.
+function updateHeaderInfo() {
+  const moneyEl = document.getElementById("money-value");
+  const foodEl = document.getElementById("food-value");
+  const priceEl = document.getElementById("food-price-label");
+
+  if (moneyEl) {
+    moneyEl.textContent = String(gameState.money);
+  }
+  if (foodEl) {
+    foodEl.textContent = String(gameState.food);
+  }
+  if (priceEl) {
+    priceEl.textContent = String(FOOD_PRICE);
   }
 }
 
-// Açlık artışını sağlayan periyodik zamanlayıcıyı başlatır.
-function zamanlayiciyiBaslat() {
-  if (aclikZamanlayiciId !== null) {
-    clearInterval(aclikZamanlayiciId);
+// Updates the hunger text, progress bar, and cat image on the street screen.
+function updateHungerDisplay() {
+  const hungerEl = document.getElementById("hunger-value");
+  const hungerBar = document.getElementById("hunger-bar-inner");
+
+  if (hungerEl) {
+    hungerEl.textContent = gameState.hunger + " / 100";
   }
-  aclikZamanlayiciId = setInterval(acligiArtir, ACLIK_ZAMANLAYICI_MS);
+  if (hungerBar) {
+    hungerBar.style.width = gameState.hunger + "%";
+  }
+
+  updateCatImage();
 }
 
-// Oyunu yükler, olayları bağlar, arayüzü çizer ve zamanlayıcıyı başlatır.
-function oyunuBaslat() {
-  oyunDurumu = durumuYukle();
-  olayDinleyicileriniBagla();
-  arayuzuGuncelle();
-  zamanlayiciyiBaslat();
+// Refreshes all UI components to match the current game state.
+function updateUI() {
+  updateHeaderInfo();
+  updateHungerDisplay();
+  switchScreen(gameState.activeScreen);
 }
 
-document.addEventListener("DOMContentLoaded", oyunuBaslat);
+// Deducts money and increases food stock by one if the player can afford it.
+function buyFood() {
+  if (gameState.money < FOOD_PRICE) {
+    showMessage("Not enough money!");
+    return;
+  }
+
+  gameState.money -= FOOD_PRICE;
+  gameState.food += 1;
+  saveState();
+  updateUI();
+  showMessage("Bought 1 cat food.");
+}
+
+// Uses one food item to reduce the cat's hunger when available.
+function feedCat() {
+  if (gameState.food <= 0) {
+    showMessage("You have no food! Buy some at the market.");
+    return;
+  }
+
+  if (gameState.hunger <= 0) {
+    showMessage("The cat is already completely full.");
+    return;
+  }
+
+  gameState.food -= 1;
+  gameState.hunger = clampNumber(gameState.hunger - FEED_HUNGER_REDUCTION, 0, 100);
+  saveState();
+  updateUI();
+  showMessage("Cat fed.");
+  showFeedFeedback("Purred happily and ate its food!");
+}
+
+// Gradually increases the cat's hunger over time.
+function increaseHunger() {
+  if (gameState.hunger >= 100) {
+    return;
+  }
+
+  gameState.hunger = clampNumber(gameState.hunger + HUNGER_INCREASE_STEP, 0, 100);
+  saveState();
+  updateHungerDisplay();
+}
+
+// Resets the game state back to default values and updates storage.
+function resetGame() {
+  gameState = createDefaultState();
+  hideFeedFeedback();
+  saveState();
+  updateUI();
+  showMessage("Game reset to initial state.");
+}
+
+// Switches to the target screen when a navigation button is clicked.
+function handleNavClick(event) {
+  const selectedScreen = event.currentTarget.dataset.screen;
+  switchScreen(selectedScreen);
+}
+
+// Binds click and image load/error listeners across the page.
+function bindEventListeners() {
+  const navButtons = document.querySelectorAll(".nav-button");
+  for (let i = 0; i < navButtons.length; i += 1) {
+    navButtons[i].addEventListener("click", handleNavClick);
+  }
+
+  const buyFoodButton = document.getElementById("buy-food-button");
+  if (buyFoodButton) {
+    buyFoodButton.addEventListener("click", buyFood);
+  }
+
+  const feedButton = document.getElementById("feed-button");
+  if (feedButton) {
+    feedButton.addEventListener("click", feedCat);
+  }
+
+  const resetButton = document.getElementById("reset-button");
+  if (resetButton) {
+    resetButton.addEventListener("click", resetGame);
+  }
+
+  const images = document.querySelectorAll(".image-content");
+  for (let i = 0; i < images.length; i += 1) {
+    bindImageState(images[i]);
+  }
+}
+
+// Starts the periodic timer that increases hunger over time.
+function startHungerTimer() {
+  if (hungerTimerId !== null) {
+    clearInterval(hungerTimerId);
+  }
+  hungerTimerId = setInterval(increaseHunger, HUNGER_TIMER_MS);
+}
+
+// Loads saved state, attaches listeners, renders the UI, and starts the timer.
+function initGame() {
+  gameState = loadState();
+  bindEventListeners();
+  updateUI();
+  startHungerTimer();
+}
+
+document.addEventListener("DOMContentLoaded", initGame);

@@ -1,64 +1,74 @@
 <!DOCTYPE html>
-<html lang="tr">
+<html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Sokak Kedileri - Besleme Oyunu</title>
+  <title>Street Cats - Feeding Game</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <div class="oyun-kapsayici">
-    <header class="ust-panel">
-      <h1 class="oyun-baslik">Sokak Kedileri</h1>
-      <div class="durum-ozeti">
-        <span class="durum-etiketi">Para: <strong id="para-degeri">50</strong></span>
-        <span class="durum-etiketi">Mama Stoğu: <strong id="mama-degeri">0</strong></span>
+  <div class="game-container">
+    <header class="top-panel">
+      <h1 class="game-title">Street Cats</h1>
+      <div class="status-summary">
+        <span class="status-badge">Money: <strong id="money-value">50</strong></span>
+        <span class="status-badge">Food Stock: <strong id="food-value">0</strong></span>
       </div>
     </header>
 
-    <nav class="ekran-menu" aria-label="Ekran seçimi">
-      <button type="button" class="menu-buton aktif" data-ekran="ev">Ev</button>
-      <button type="button" class="menu-buton" data-ekran="market">Market</button>
-      <button type="button" class="menu-buton" data-ekran="sokak">Sokak</button>
+    <nav class="screen-nav" aria-label="Screen selection">
+      <button type="button" class="nav-button active" data-screen="home">Home</button>
+      <button type="button" class="nav-button" data-screen="market">Market</button>
+      <button type="button" class="nav-button" data-screen="street">Street</button>
     </nav>
 
-    <main class="ekran-alani">
-      <section id="ekran-ev" class="ekran aktif">
-        <h2>Ev</h2>
-        <div class="gorsel-placeholder" aria-label="Ev görseli alanı"></div>
-        <p class="ekran-aciklama">
-          Burası senin evin. Markete gidip mama alabilir, ardından sokaktaki kediyi besleyebilirsin.
+    <main class="screen-area">
+      <section id="screen-home" class="screen active">
+        <h2>Home</h2>
+        <div class="image-box place-image-box" aria-label="Home scene">
+          <img class="image-content place-image" src="assets/places/home.png" alt="Home scene">
+        </div>
+        <p class="screen-description">
+          This is your home. Visit the market to buy cat food, then feed the cat on the street.
         </p>
-        <button type="button" id="sifirla-buton" class="ikincil-buton">Oyunu Sıfırla</button>
+        <button type="button" id="reset-button" class="secondary-button">Reset Game</button>
       </section>
 
-      <section id="ekran-market" class="ekran">
+      <section id="screen-market" class="screen">
         <h2>Market</h2>
-        <div class="gorsel-placeholder" aria-label="Market görseli alanı"></div>
-        <p class="ekran-aciklama">
-          1 adet kedi maması fiyatı: <strong id="mama-fiyat-etiketi">10</strong> para.
+        <div class="image-box place-image-box" aria-label="Market scene">
+          <img class="image-content place-image" src="assets/places/market.png" alt="Market scene">
+        </div>
+        <p class="screen-description">
+          1 cat food costs <strong id="food-price-label">10</strong> money.
         </p>
-        <button type="button" id="mama-al-buton" class="ana-buton">Mama Al</button>
+        <button type="button" id="buy-food-button" class="primary-button">Buy Food</button>
       </section>
 
-      <section id="ekran-sokak" class="ekran">
-        <h2>Sokak</h2>
-        <div class="gorsel-placeholder" aria-label="Sokak ve kedi görseli alanı"></div>
-        <div class="aclik-alani">
-          <div class="aclik-baslik">
-            <span>Kedinin Açlığı</span>
-            <strong id="aclik-degeri">40 / 100</strong>
+      <section id="screen-street" class="screen">
+        <h2>Street</h2>
+        <div class="image-box place-image-box" aria-label="Street scene">
+          <img class="image-content place-image" src="assets/places/street.png" alt="Street scene">
+        </div>
+        <div class="image-box cat-image-box" aria-label="Cat image">
+          <img id="cat-image" class="image-content cat-image" alt="Orange street cat">
+        </div>
+        <div class="hunger-section">
+          <div class="hunger-header">
+            <span>Cat's Hunger</span>
+            <strong id="hunger-value">40 / 100</strong>
           </div>
-          <div class="aclik-cubugu-dis">
-            <div id="aclik-cubugu-ic" class="aclik-cubugu-ic"></div>
+          <div class="hunger-bar-outer">
+            <div id="hunger-bar-inner" class="hunger-bar-inner"></div>
           </div>
         </div>
-        <button type="button" id="besle-buton" class="ana-buton">Besle</button>
+        <button type="button" id="feed-button" class="primary-button">Feed</button>
+        <p id="feed-feedback" class="feed-feedback" role="status" aria-live="polite" hidden></p>
       </section>
     </main>
 
-    <footer class="alt-panel">
-      <p id="bilgi-mesaji" class="bilgi-mesaji" aria-live="polite">Hazır.</p>
+    <footer class="bottom-panel">
+      <p id="status-message" class="status-message" aria-live="polite">Ready.</p>
     </footer>
   </div>
 
