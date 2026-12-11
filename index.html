@@ -15,17 +15,14 @@
     <h1>Sokak Kedileri</h1>
     <div class="stats"><span>Para <b id="money">0</b> ₺</span><span>Mama <b id="food">0</b></span></div>
   </header>
-  <nav id="tabs"></nav>
+  <p id="quest"></p>
   <svg id="stage" viewBox="0 0 600 300" role="img" aria-label="Oyun sahnesi"></svg>
-  <div id="cats"></div>
-  <div id="actions"></div>
-  <p id="msg" aria-live="polite">Evdesin. Önce biraz para kazan, sonra markete git.</p>
-  <footer><button id="reset" class="ghost">Oyunu sıfırla</button></footer>
+  <p id="hint"></p>
+  <div id="pad"><button data-k="ArrowLeft" aria-label="Sola">◀</button><button data-k="ArrowRight" aria-label="Sağa">▶</button><button data-k="act">E</button></div>
+  <div id="actions"><button id="bottleBtn">Şişe topla görevi (+5 ₺ / şişe)</button></div>
+  <p id="msg" aria-live="polite">Evdesin. Kapıya yürü (→) ve E'ye bas.</p>
+  <footer><span>← → yürü · E etkileşim · Q şişe görevi</span><button id="reset" class="ghost">Oyunu sıfırla</button></footer>
 </main>
 <script src="game.js"></script>
-</body>
-</html>
-  <script src="data.js" defer></script>
-  <script src="app.js" defer></script>
 </body>
 </html>
