@@ -1,28 +1,156 @@
-<!doctype html>
-<html lang="tr">
+<!DOCTYPE html>
+<html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Sokak Kedileri</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Street Cats - 2D Feeding Simulation</title>
+  <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<main class="game">
-  <header>
-    <h1>Sokak Kedileri</h1>
-    <div class="stats"><span>Para <b id="money">0</b> ₺</span><span>Mama <b id="food">0</b></span></div>
-  </header>
-  <p id="quest"></p>
-  <svg id="stage" viewBox="0 0 600 300" role="img" aria-label="Oyun sahnesi"></svg>
-  <p id="hint"></p>
-  <div id="pad"><button data-k="ArrowLeft" aria-label="Sola">◀</button><button data-k="ArrowRight" aria-label="Sağa">▶</button><button data-k="act">E</button></div>
-  <div id="actions"><button id="bottleBtn">Şişe topla görevi (+5 ₺ / şişe)</button></div>
-  <p id="msg" aria-live="polite">Evdesin. Kapıya yürü (→) ve E'ye bas.</p>
-  <footer><span>← → yürü · E etkileşim · Q şişe görevi</span><button id="reset" class="ghost">Oyunu sıfırla</button></footer>
-</main>
-<script src="game.js"></script>
+  <div class="game-shell">
+    <div class="game-viewport" id="game-viewport">
+      <!-- Top Translucent Game HUD -->
+      <header class="game-hud" aria-label="Game status and navigation">
+        <div class="hud-left">
+          <div class="hud-pill hud-time" id="day-time-badge" title="Day &amp; Time Cycle">
+            <span class="hud-icon" id="time-icon" aria-hidden="true">☀️</span>
+            <span id="time-label">Day 1 · Morning</span>
+          </div>
+          <div class="hud-stats">
+            <div class="hud-pill hud-money" title="Money">
+              <span class="hud-icon" aria-hidden="true">🪙</span>
+              <span class="hud-label">Money</span>
+              <strong id="money-value">50</strong>
+            </div>
+            <div class="hud-pill hud-food" title="Cat Food Stock">
+              <span class="hud-icon" aria-hidden="true">🐟</span>
+              <span class="hud-label">Food</span>
+              <strong id="food-value">0</strong>
+            </div>
+          </div>
+        </div>
+
+        <nav class="hud-nav" aria-label="Location quick navigation">
+          <button type="button" class="nav-button active" data-screen="home" title="Go Home">
+            <span aria-hidden="true">🏠</span>
+            <span class="nav-text">Home</span>
+          </button>
+          <button type="button" class="nav-button" data-screen="market" title="Visit Market">
+            <span aria-hidden="true">🛒</span>
+            <span class="nav-text">Market</span>
+          </button>
+          <button type="button" class="nav-button" data-screen="street" title="Go to Street">
+            <span aria-hidden="true">🐾</span>
+            <span class="nav-text">Street</span>
+          </button>
+        </nav>
+
+        <div class="hud-actions">
+          <button type="button" id="sound-toggle-button" class="hud-icon-btn" aria-label="Toggle sound effects" title="Toggle Sound">🔊</button>
+          <button type="button" id="reset-button" class="hud-icon-btn" aria-label="Reset game" title="Reset Game">↺</button>
+        </div>
+      </header>
+
+      <!-- Full-Scene Interactive Stage -->
+      <main class="scene-stage">
+        <!-- HOME SCENE -->
+        <section id="screen-home" class="screen scene active" aria-label="Home scene">
+          <img class="scene-bg image-content place-image" src="assets/places/home.jpg" data-fallback-src="assets/places/home.png" alt="Cozy apartment living room">
+          <div class="scene-vignette"></div>
+
+          <!-- Desk / Laptop Interactive Zone -->
+          <button type="button" id="work-laptop-hotspot" class="scene-hotspot hotspot-laptop" aria-label="Work on laptop to earn money">
+            <span class="hotspot-ring"></span>
+            <span class="hotspot-prop" aria-hidden="true">💻</span>
+            <span class="hotspot-tag">
+              <strong>Work Desk</strong>
+              <small>+<span id="work-reward-label">10</span> Money</small>
+            </span>
+          </button>
+
+          <!-- Door / Exit Interactive Zone -->
+          <div class="door-zone" id="door-zone">
+            <button type="button" id="door-hotspot" class="scene-hotspot hotspot-door" aria-expanded="false" aria-controls="door-menu" aria-label="Go outside to Street or Market">
+              <span class="hotspot-ring"></span>
+              <span class="hotspot-prop" aria-hidden="true">🚪</span>
+              <span class="hotspot-tag">
+                <strong>Go Outside</strong>
+                <small>Street / Market</small>
+              </span>
+            </button>
+
+            <div id="door-menu" class="door-menu" role="menu" hidden>
+              <button type="button" class="door-option" data-go-screen="street" role="menuitem">
+                <span>🐾</span>
+                <span>Walk to Street</span>
+              </button>
+              <button type="button" class="door-option" data-go-screen="market" role="menuitem">
+                <span>🛒</span>
+                <span>Visit Market</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="scene-hint-pill">Click the desk to earn money, or step out the door.</div>
+        </section>
+
+        <!-- MARKET SCENE -->
+        <section id="screen-market" class="screen scene" aria-label="Market scene">
+          <img class="scene-bg image-content place-image" src="assets/places/market.jpg" data-fallback-src="assets/places/market.png" alt="Neighborhood pet food market aisle">
+          <div class="scene-vignette"></div>
+
+          <!-- Interactive Shelf Food Bags -->
+          <button type="button" id="buy-food-button" class="scene-hotspot hotspot-bag hotspot-bag-1" data-buy-amount="1" aria-label="Buy 1 cat food bag">
+            <span class="bag-highlight"></span>
+            <span class="hotspot-tag">
+              <strong>Cat Food</strong>
+              <small><span id="food-price-label">10</span> Money</small>
+            </span>
+          </button>
+
+          <button type="button" class="scene-hotspot hotspot-bag hotspot-bag-2" data-buy-amount="1" aria-label="Buy 1 deluxe cat food bag">
+            <span class="bag-highlight"></span>
+            <span class="hotspot-tag">
+              <strong>Fish Kibble</strong>
+              <small>10 Money</small>
+            </span>
+          </button>
+
+          <button type="button" class="scene-hotspot hotspot-bag hotspot-bag-bulk" data-buy-amount="3" aria-label="Buy 3 cat food bags bulk pack">
+            <span class="bag-highlight"></span>
+            <span class="hotspot-tag">
+              <strong>Bulk Sack (×3)</strong>
+              <small>30 Money</small>
+            </span>
+          </button>
+
+          <div class="scene-hint-pill">Click the food bags on the shelves to restock.</div>
+        </section>
+
+        <!-- STREET SCENE -->
+        <section id="screen-street" class="screen scene" aria-label="Street scene">
+          <img class="scene-bg image-content place-image" src="assets/places/street.jpg" data-fallback-src="assets/places/street.png" alt="Evening cobblestone street">
+          <div class="scene-vignette"></div>
+
+          <!-- Cats placed directly onto the street pavement & sidewalks -->
+          <div id="cats-scene" class="cats-scene" aria-label="Street cats"></div>
+
+          <p id="feed-feedback" class="feed-feedback" role="status" aria-live="polite" hidden></p>
+          <div class="scene-hint-pill">Click any cat on the street to feed it!</div>
+        </section>
+
+        <!-- Floating Particle Layer for Hearts / Coins / Food -->
+        <div id="fx-layer" class="fx-layer" aria-hidden="true"></div>
+      </main>
+
+      <!-- Bottom Translucent Status Pill -->
+      <footer class="stage-footer">
+        <p id="status-message" class="status-message" aria-live="polite">Ready.</p>
+      </footer>
+    </div>
+  </div>
+
+  <script src="data.js" defer></script>
+  <script src="app.js" defer></script>
 </body>
 </html>

@@ -1,43 +1,837 @@
-:root{--bg:#131a2e;--card:#1c2542;--line:#2e3a63;--amber:#f2b84b;--text:#f3ead8;--mute:#9aa6c7;--teal:#3a97a0}
-*{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--text);font-family:'Fredoka',system-ui,sans-serif;padding:16px}
-.game{max-width:720px;margin:0 auto;background:var(--card);border:1px solid var(--line);border-radius:18px;overflow:hidden}
-header{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:14px 18px}
-h1{font-size:1.5rem;margin:0}
-.stats{display:flex;gap:8px}
-.stats span{background:var(--bg);padding:6px 12px;border-radius:999px}
-.stats b{color:var(--amber)}
-nav{display:flex;border-top:1px solid var(--line)}
-nav button{flex:1;padding:12px;background:none;border:0;border-bottom:3px solid transparent;color:var(--mute);font:inherit;font-weight:600;cursor:pointer}
-nav button.on{color:var(--text);border-bottom-color:var(--amber)}
-#stage{display:block;width:100%;height:auto;background:#000}
-button{font:inherit;cursor:pointer}
-button:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
-#cats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;padding:14px 18px 0}
-#cats:empty{display:none}
-.card{background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:6px}
-.card.sad{border-color:#b86a4a}
-.card small{color:var(--mute);line-height:1.3;min-height:2.6em}
-.bar{height:8px;background:var(--line);border-radius:6px;overflow:hidden}
-.bar i{display:block;height:100%;background:var(--teal);transition:width .4s}
-.card.sad .bar i{background:#d8553f}
-#actions{display:flex;gap:10px;flex-wrap:wrap;padding:14px 18px}
-#actions button,.card button{background:var(--amber);color:#1c2542;border:0;border-radius:10px;padding:10px 14px;font-weight:600}
-#actions button:disabled,.card button:disabled{opacity:.45;cursor:default}
-#msg{margin:0;padding:12px 18px;border-top:1px solid var(--line);min-height:3em;color:var(--text)}
-footer{padding:0 18px 16px}
-.ghost{background:none;border:1px solid var(--line);color:var(--mute);border-radius:10px;padding:8px 12px}
-.bob{animation:bob 1.2s ease-in-out infinite}
-.walkin{animation:walkin .7s ease-out}
-.happy .tail{transform-box:fill-box;transform-origin:left bottom;animation:wag .7s ease-in-out infinite alternate}
-@keyframes bob{50%{transform:translateY(-4px)}}
-@keyframes walkin{from{transform:translateX(-150px)}}
-@keyframes wag{from{transform:rotate(-10deg)}to{transform:rotate(14deg)}}
-@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
-#quest{margin:0;padding:10px 18px;border-top:1px solid var(--line);color:var(--amber);font-weight:600;min-height:2.6em}
-#stage{transition:opacity .22s}
-#hint{margin:0;padding:8px 18px;min-height:2.4em;color:var(--mute)}
-#pad{display:flex;gap:10px;justify-content:center;padding:4px 18px}
-#pad button{width:64px;height:48px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--text);font-size:1.2rem;touch-action:none}
-@media (pointer:fine){#pad{display:none}}
-footer{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;color:var(--mute);font-size:.9rem}
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+:root {
+  --hud-bg: rgba(19, 17, 15, 0.72);
+  --hud-border: rgba(255, 255, 255, 0.16);
+  --accent: #eb8a44;
+  --accent-hover: #f59c58;
+  --text-light: #f8f5ef;
+  --text-muted: rgba(248, 245, 239, 0.74);
+  --good: #4ecb71;
+  --warn: #f0b443;
+  --danger: #f06050;
+}
+
+body {
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  background: radial-gradient(circle at top, #2a2420 0%, #141210 68%);
+  color: var(--text-light);
+  min-height: 100vh;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding: 16px;
+}
+
+.game-shell {
+  width: 100%;
+  max-width: 800px;
+  display: flex;
+  justify-content: center;
+}
+
+.game-viewport {
+  position: relative;
+  width: 100%;
+  max-width: 800px;
+  aspect-ratio: 800 / 500;
+  background-color: #1c1917;
+  border-radius: 18px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.04) inset;
+  overflow: hidden;
+  user-select: none;
+}
+
+/* ---------- Top Translucent Game HUD ---------- */
+.game-hud {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  right: 12px;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 12px;
+  background: var(--hud-bg);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid var(--hud-border);
+  border-radius: 14px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+}
+
+.hud-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.hud-time {
+  background: rgba(255, 255, 255, 0.06);
+  color: rgba(255, 246, 232, 0.9);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.hud-stats {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.hud-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.09);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  font-size: 0.82rem;
+  white-space: nowrap;
+}
+
+.hud-pill .hud-label {
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
+.hud-pill strong {
+  color: #ffffff;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.hud-money strong {
+  color: #ffd369;
+}
+
+.hud-food strong {
+  color: #8ee3b0;
+}
+
+.hud-nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.nav-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  padding: 5px 10px;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.18s ease, color 0.18s ease, transform 0.15s ease;
+}
+
+.nav-button:hover {
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.nav-button.active {
+  background: var(--accent);
+  color: #ffffff;
+  box-shadow: 0 2px 10px rgba(235, 138, 68, 0.45);
+}
+
+.hud-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.hud-icon-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text-light);
+  font-size: 0.85rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color 0.18s ease, transform 0.15s ease;
+}
+
+.hud-icon-btn:hover {
+  background: rgba(255, 255, 255, 0.18);
+  transform: translateY(-1px);
+}
+
+.hud-icon-btn.muted {
+  opacity: 0.65;
+}
+
+/* ---------- Full-Scene Stage ---------- */
+.scene-stage {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+
+.screen.scene {
+  position: absolute;
+  inset: 0;
+  display: none;
+}
+
+.screen.scene.active {
+  display: block;
+  animation: sceneFadeIn 0.28s ease;
+}
+
+@keyframes sceneFadeIn {
+  from {
+    opacity: 0.35;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.scene-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: none;
+}
+
+.scene-bg.loaded {
+  display: block;
+}
+
+.scene-vignette {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    linear-gradient(to bottom, rgba(10, 9, 8, 0.45) 0%, transparent 24%),
+    linear-gradient(to top, rgba(10, 9, 8, 0.52) 0%, transparent 22%);
+  transition: background-color 0.8s ease;
+}
+
+.game-viewport.time-morning .scene-vignette {
+  background-color: rgba(255, 238, 200, 0.03);
+}
+
+.game-viewport.time-afternoon .scene-vignette {
+  background-color: rgba(255, 205, 130, 0.04);
+}
+
+.game-viewport.time-evening .scene-vignette {
+  background-color: rgba(220, 115, 65, 0.09);
+}
+
+.game-viewport.time-night .scene-vignette {
+  background-color: rgba(18, 28, 62, 0.16);
+}
+
+.scene-hint-pill {
+  position: absolute;
+  top: 64px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 12;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: rgba(19, 17, 15, 0.56);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: rgba(255, 248, 238, 0.9);
+  font-size: 0.76rem;
+  font-weight: 500;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+/* ---------- Interactive Scene Hotspots (Home & Market) ---------- */
+.scene-hotspot {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  z-index: 15;
+  border: none;
+  background: transparent;
+  color: var(--text-light);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 6px;
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), filter 0.2s ease;
+}
+
+.scene-hotspot:hover,
+.scene-hotspot:focus-visible {
+  transform: translate(-50%, -50%) scale(1.07);
+  outline: none;
+}
+
+.scene-hotspot:active {
+  transform: translate(-50%, -50%) scale(0.96);
+}
+
+.hotspot-prop {
+  position: relative;
+  z-index: 2;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: rgba(24, 21, 18, 0.78);
+  backdrop-filter: blur(8px);
+  border: 2px solid rgba(255, 219, 158, 0.85);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.25rem;
+}
+
+.hotspot-ring {
+  position: absolute;
+  top: 6px;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 206, 128, 0.65);
+  animation: pulseRing 2.4s ease-out infinite;
+  pointer-events: none;
+}
+
+@keyframes pulseRing {
+  0% {
+    transform: scale(1);
+    opacity: 0.75;
+  }
+  75%, 100% {
+    transform: scale(1.65);
+    opacity: 0;
+  }
+}
+
+.hotspot-tag {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 4px 10px;
+  border-radius: 10px;
+  background: rgba(19, 17, 15, 0.78);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.hotspot-tag strong {
+  font-size: 0.78rem;
+  color: #ffffff;
+}
+
+.hotspot-tag small {
+  font-size: 0.7rem;
+  color: #ffd369;
+  font-weight: 600;
+}
+
+/* Home Hotspot Coordinates (aligned with coffee table & right doorway area) */
+.hotspot-laptop {
+  left: 50%;
+  top: 69%;
+}
+
+.door-zone {
+  position: absolute;
+  left: 85%;
+  top: 52%;
+  z-index: 18;
+}
+
+.hotspot-door {
+  position: relative;
+  left: 0;
+  top: 0;
+}
+
+.door-menu {
+  position: absolute;
+  right: 54px;
+  top: -12px;
+  transform: translateY(-50%);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  min-width: 162px;
+  border-radius: 12px;
+  background: rgba(19, 17, 15, 0.88);
+  backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.5);
+  z-index: 25;
+}
+
+.door-menu[hidden] {
+  display: none;
+}
+
+.door-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 10px;
+  border: none;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.08);
+  color: #ffffff;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: left;
+  transition: background-color 0.16s ease, transform 0.14s ease;
+}
+
+.door-option:hover {
+  background: var(--accent);
+  transform: translateX(-2px);
+}
+
+/* Market Shelf Food Bag Hotspots (aligned with real shelf bags in market.jpg) */
+.hotspot-bag {
+  padding: 0;
+  gap: 4px;
+}
+
+.bag-highlight {
+  display: block;
+  border-radius: 12px;
+  border: 2px dashed rgba(255, 222, 150, 0.72);
+  background: rgba(255, 200, 110, 0.12);
+  transition: background-color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.hotspot-bag:hover .bag-highlight,
+.hotspot-bag:focus-visible .bag-highlight {
+  border-style: solid;
+  border-color: #ffd369;
+  background: rgba(255, 211, 105, 0.22);
+  box-shadow: 0 0 22px rgba(255, 211, 105, 0.35);
+}
+
+.hotspot-bag-1 {
+  left: 14%;
+  top: 63%;
+}
+
+.hotspot-bag-1 .bag-highlight {
+  width: 82px;
+  height: 92px;
+}
+
+.hotspot-bag-2 {
+  left: 26%;
+  top: 60%;
+}
+
+.hotspot-bag-2 .bag-highlight {
+  width: 72px;
+  height: 82px;
+}
+
+.hotspot-bag-bulk {
+  left: 21%;
+  top: 85%;
+}
+
+.hotspot-bag-bulk .bag-highlight {
+  width: 128px;
+  height: 62px;
+}
+
+/* ---------- Street Cats Placed Directly on Pavement/Sidewalk ---------- */
+.cats-scene {
+  position: absolute;
+  inset: 0;
+  z-index: 14;
+}
+
+.street-cat {
+  position: absolute;
+  transform: translateX(-50%);
+  border: none;
+  background: transparent;
+  padding: 0;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), filter 0.2s ease;
+}
+
+.street-cat:hover,
+.street-cat:focus-visible {
+  transform: translateX(-50%) translateY(-4px) scale(1.05);
+  filter: drop-shadow(0 6px 14px rgba(255, 214, 130, 0.35));
+  outline: none;
+  z-index: 20;
+}
+
+.street-cat:active {
+  transform: translateX(-50%) scale(0.97);
+}
+
+/* Individual Street Cat Positions & Perspective Sizes */
+.street-cat[data-cat-id="orange"] {
+  left: 18%;
+  bottom: 5%;
+  width: 22%;
+}
+
+.street-cat[data-cat-id="black"] {
+  left: 38%;
+  bottom: 13%;
+  width: 20%;
+}
+
+.street-cat[data-cat-id="grey"] {
+  left: 56%;
+  bottom: 22%;
+  width: 17.5%;
+}
+
+.street-cat[data-cat-id="calico"] {
+  left: 79%;
+  bottom: 6%;
+  width: 22%;
+}
+
+.cat-mini-hud {
+  position: relative;
+  z-index: 3;
+  margin-bottom: -6px;
+  min-width: 96px;
+  padding: 4px 8px;
+  border-radius: 10px;
+  background: rgba(19, 17, 15, 0.78);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  pointer-events: none;
+}
+
+.cat-mini-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: #ffffff;
+  white-space: nowrap;
+}
+
+.cat-hunger-value {
+  font-weight: 600;
+  color: rgba(255, 245, 232, 0.85);
+  font-variant-numeric: tabular-nums;
+}
+
+.hunger-bar-outer {
+  width: 100%;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+  overflow: hidden;
+}
+
+.hunger-bar-inner {
+  height: 100%;
+  width: 40%;
+  border-radius: 999px;
+  background: var(--warn);
+  transition: width 0.28s ease, background-color 0.28s ease;
+}
+
+.hunger-bar-inner.level-good {
+  background: var(--good);
+}
+
+.hunger-bar-inner.level-warn {
+  background: var(--warn);
+}
+
+.hunger-bar-inner.level-danger {
+  background: var(--danger);
+}
+
+.street-cat.is-hungry .cat-mini-hud {
+  border-color: rgba(240, 96, 80, 0.65);
+}
+
+.cat-sprite-wrap {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.cat-shadow {
+  position: absolute;
+  bottom: 4%;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 58%;
+  height: 14%;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0.55) 0%, transparent 72%);
+  pointer-events: none;
+}
+
+.cat-image {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: none;
+  filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.4));
+}
+
+.cat-image.loaded {
+  display: block;
+}
+
+.street-cat.animate-happy .cat-sprite-wrap {
+  animation: catHappyBounce 0.55s ease;
+}
+
+.street-cat.animate-nudge .cat-sprite-wrap {
+  animation: catNudge 0.36s ease;
+}
+
+@keyframes catHappyBounce {
+  0% { transform: translateY(0) scale(1); }
+  30% { transform: translateY(-10px) scale(1.06, 0.96); }
+  60% { transform: translateY(-3px) scale(0.98, 1.03); }
+  100% { transform: translateY(0) scale(1); }
+}
+
+@keyframes catNudge {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-5px); }
+  75% { transform: translateX(5px); }
+}
+
+/* ---------- Floating FX Particles & Feedback ---------- */
+.fx-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 28;
+  overflow: hidden;
+}
+
+.floating-fx {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: #ffffff;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.75);
+  white-space: nowrap;
+  animation: floatUpFade 1.15s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.floating-fx.fx-heart {
+  color: #ff85a1;
+  font-size: 1.05rem;
+}
+
+.floating-fx.fx-coin {
+  color: #ffd369;
+}
+
+.floating-fx.fx-food {
+  color: #8ee3b0;
+}
+
+.floating-fx.fx-warn {
+  color: #ff9c8a;
+  font-size: 0.84rem;
+}
+
+@keyframes floatUpFade {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -20%) scale(0.75);
+  }
+  20% {
+    opacity: 1;
+    transform: translate(-50%, -65%) scale(1.08);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -185%) scale(0.96);
+  }
+}
+
+.feed-feedback {
+  position: absolute;
+  bottom: 48px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 25;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: rgba(235, 138, 68, 0.92);
+  color: #ffffff;
+  font-size: 0.82rem;
+  font-weight: 700;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.38);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+/* ---------- Bottom Translucent Status Pill ---------- */
+.stage-footer {
+  position: absolute;
+  bottom: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 26;
+  max-width: calc(100% - 24px);
+  pointer-events: none;
+}
+
+.status-message {
+  padding: 5px 14px;
+  border-radius: 999px;
+  background: rgba(19, 17, 15, 0.72);
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: rgba(255, 248, 238, 0.92);
+  font-size: 0.78rem;
+  font-weight: 500;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ---------- Responsive Tweaks ---------- */
+@media (max-width: 640px) {
+  body {
+    padding: 8px;
+  }
+
+  .game-hud {
+    top: 8px;
+    left: 8px;
+    right: 8px;
+    padding: 5px 8px;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+
+  .hud-pill {
+    padding: 3px 7px;
+    font-size: 0.72rem;
+  }
+
+  .hud-pill .hud-label,
+  .nav-text {
+    display: none;
+  }
+
+  .hud-time {
+    font-size: 0.68rem;
+  }
+
+  .nav-button {
+    padding: 4px 8px;
+    font-size: 0.8rem;
+  }
+
+  .hud-icon-btn {
+    width: 26px;
+    height: 26px;
+    font-size: 0.75rem;
+  }
+
+  .scene-hint-pill {
+    display: none;
+  }
+
+  .hotspot-prop {
+    width: 32px;
+    height: 32px;
+    font-size: 0.95rem;
+  }
+
+  .hotspot-ring {
+    width: 32px;
+    height: 32px;
+  }
+
+  .hotspot-tag {
+    padding: 2px 6px;
+  }
+
+  .hotspot-tag strong {
+    font-size: 0.65rem;
+  }
+
+  .hotspot-tag small {
+    font-size: 0.6rem;
+  }
+
+  .cat-mini-hud {
+    min-width: 68px;
+    padding: 2px 5px;
+    margin-bottom: -2px;
+  }
+
+  .cat-mini-header {
+    font-size: 0.56rem;
+  }
+
+  .hunger-bar-outer {
+    height: 4px;
+  }
+
+  .status-message {
+    font-size: 0.68rem;
+    padding: 4px 10px;
+  }
+}
