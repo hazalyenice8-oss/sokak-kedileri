@@ -1,183 +1,27 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="tr">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Sokak Kedileri - 3D Keşif ve Besleme Oyunu</title>
-  <link rel="stylesheet" href="style.css">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sokak Kedileri</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <div class="game-shell">
-    <div class="game-viewport" id="game-viewport">
-      <!-- Üst Yarı Saydam Oyun HUD Barı -->
-      <header class="game-hud" aria-label="Oyun durumu ve hızlı konum menüsü">
-        <div class="hud-left">
-          <div class="hud-pill hud-time" id="day-time-badge" title="Gün ve Zaman Döngüsü">
-            <span class="hud-icon" id="time-icon" aria-hidden="true">☀️</span>
-            <span id="time-label">Gün 1 · Sabah</span>
-          </div>
-          <div class="hud-stats">
-            <div class="hud-pill hud-money" title="Para">
-              <span class="hud-icon" aria-hidden="true">🪙</span>
-              <span class="hud-label">Para</span>
-              <strong id="money-value">50</strong>
-              <span class="hud-unit">₺</span>
-            </div>
-            <div class="hud-pill hud-food" title="Mama Stoğu">
-              <span class="hud-icon" aria-hidden="true">🐟</span>
-              <span class="hud-label">Mama</span>
-              <strong id="food-value">0</strong>
-            </div>
-            <div class="hud-pill hud-cart" id="cart-pill" title="Market Sepeti" hidden>
-              <span class="hud-icon" aria-hidden="true">🧺</span>
-              <span class="hud-label">Sepet</span>
-              <strong id="cart-value">0</strong>
-            </div>
-          </div>
-        </div>
-
-        <nav class="hud-nav" aria-label="Hızlı konum geçişi">
-          <button type="button" class="nav-button active" data-screen="home" title="Eve Git">
-            <span aria-hidden="true">🏠</span>
-            <span class="nav-text">Ev</span>
-          </button>
-          <button type="button" class="nav-button" data-screen="market" title="Markete Git">
-            <span aria-hidden="true">🛒</span>
-            <span class="nav-text">Market</span>
-          </button>
-          <button type="button" class="nav-button" data-screen="street" title="Sokağa Çık">
-            <span aria-hidden="true">🐾</span>
-            <span class="nav-text">Sokak</span>
-          </button>
-        </nav>
-
-        <div class="hud-actions">
-          <button type="button" id="sound-toggle-button" class="hud-icon-btn" aria-label="Ses efektlerini aç/kapat" title="Ses Aç/Kapat">🔊</button>
-          <button type="button" id="reset-button" class="hud-icon-btn" aria-label="Oyunu sıfırla" title="Oyunu Sıfırla">↺</button>
-        </div>
-      </header>
-
-      <!-- Tam Ekran Çok Açılı Keşif Sahnesi -->
-      <main class="scene-stage">
-        <!-- EV SAHNESİ -->
-        <section id="screen-home" class="screen scene active" aria-label="Ev sahnesi">
-          <img class="scene-bg image-content place-image" src="assets/places/home.jpg" alt="Ev oturma odası">
-          <div class="scene-vignette"></div>
-
-          <!-- Hazal Karakteri -->
-          <div class="character-sprite hazal-home" id="hazal-home">
-            <span class="character-shadow" aria-hidden="true"></span>
-            <img class="image-content character-image" src="assets/hazal/hazal.png" alt="Hazal">
-          </div>
-
-          <!-- Evde Masa / Çalışma Alanı -->
-          <button type="button" id="work-desk-hotspot" class="scene-hotspot hotspot-home-desk" aria-label="Masada çalışıp para kazan">
-            <span class="hotspot-ring"></span>
-            <span class="hotspot-prop" aria-hidden="true">💻</span>
-            <span class="hotspot-tag">
-              <strong>Çalış</strong>
-              <small>+<span id="work-reward-label">10</span> ₺</small>
-            </span>
-          </button>
-
-          <!-- Ev Kapısı (Sokak / Market Seçimi) -->
-          <button type="button" id="home-door-hotspot" class="scene-hotspot hotspot-home-door" aria-label="Kapıdan sokağa çık">
-            <span class="hotspot-ring"></span>
-            <span class="hotspot-prop" aria-hidden="true">🚪</span>
-            <span class="hotspot-tag">
-              <strong>Dış Kapı</strong>
-              <small>Sokağa Çık</small>
-            </span>
-          </button>
-
-          <!-- Ev Hızlı Çıkış Butonları -->
-          <div class="scene-action-bar home-actions">
-            <button type="button" id="btn-go-street" class="scene-action-btn primary">
-              <span aria-hidden="true">🐾</span>
-              <span>Sokağa Çık</span>
-            </button>
-            <button type="button" id="btn-go-market" class="scene-action-btn secondary">
-              <span aria-hidden="true">🛒</span>
-              <span>Markete Git</span>
-            </button>
-          </div>
-        </section>
-
-        <!-- SOKAK KEŞFİ SAHNESİ (4 Sahne) -->
-        <section id="screen-street" class="screen scene" aria-label="Sokak keşfi sahnesi">
-          <img id="street-bg-image" class="scene-bg image-content place-image" src="assets/places/istanbul-street.jpg" alt="Sokak sahnesi">
-          <div class="scene-vignette"></div>
-
-          <!-- Aktif Bölge Başlığı -->
-          <div class="scene-location-pill" id="street-title-pill">İstanbul Sokağı (1/4)</div>
-
-          <!-- Sokak içi nokta-tıkla yön okları -->
-          <button type="button" id="street-arrow-prev" class="spatial-arrow arrow-left" aria-label="Önceki sokak" title="Geri">◀</button>
-          <button type="button" id="street-arrow-next" class="spatial-arrow arrow-right" aria-label="Sonraki sokak" title="İleri">▶</button>
-
-          <!-- Hazal Karakteri (Aktif sokakta görünür ve kediye yürür) -->
-          <div class="character-sprite hazal-street" id="hazal-street">
-            <span class="character-shadow" aria-hidden="true"></span>
-            <img class="image-content character-image" src="assets/hazal/hazal.png" alt="Hazal">
-          </div>
-
-          <!-- Aktif Sokağın Kedisi -->
-          <div id="street-cat-layer" class="street-cat-layer" aria-label="Sokak kedisi"></div>
-
-          <!-- Bölge Değiştir Menüsü -->
-          <div id="region-menu" class="region-menu" hidden aria-label="Bölge seçimi"></div>
-
-          <!-- Sokak Alt Keşif Kontrol Barı -->
-          <div class="scene-action-bar street-actions">
-            <button type="button" id="btn-street-prev" class="scene-action-btn secondary">◀ Geri</button>
-            <button type="button" id="btn-street-regions" class="scene-action-btn accent" aria-expanded="false" aria-controls="region-menu">📍 Bölge Değiştir</button>
-            <button type="button" id="btn-street-next" class="scene-action-btn secondary">İleri ▶</button>
-          </div>
-
-          <p id="feed-feedback" class="feed-feedback" role="status" aria-live="polite" hidden></p>
-        </section>
-
-        <!-- MARKET KEŞFİ SAHNESİ (5 Sahne) -->
-        <section id="screen-market" class="screen scene" aria-label="Market keşfi sahnesi">
-          <img id="market-bg-image" class="scene-bg image-content place-image" src="assets/places/market-fruit.jpg" alt="Market sahnesi">
-          <div class="scene-vignette"></div>
-
-          <!-- Aktif Market Aşaması -->
-          <div class="scene-location-pill" id="market-title-pill">Market Dış Cephe (1/5)</div>
-
-          <!-- Sahneye Özel Point-and-Click Hotspot Alanı -->
-          <div id="market-hotspots" class="market-hotspots"></div>
-
-          <!-- Kasa / Sepet Özet Kutusu (petfood & checkout sahnelerinde kullanışlı) -->
-          <div id="market-cart-panel" class="market-cart-panel" hidden>
-            <div class="cart-summary-text">
-              Sepet: <strong id="panel-cart-count">0</strong> Mama · <strong id="panel-cart-total">0</strong> ₺
-            </div>
-            <div class="cart-panel-buttons">
-              <button type="button" id="btn-clear-cart" class="mini-pill-btn" title="Sepeti Temizle">Temizle</button>
-            </div>
-          </div>
-
-          <!-- Market Keşif Alt Kontrol Barı -->
-          <div class="scene-action-bar market-actions">
-            <button type="button" id="btn-market-prev" class="scene-action-btn secondary">◀ Geri</button>
-            <span id="market-step-hint" class="market-step-hint">Kapıya tıklayarak içeri gir.</span>
-            <button type="button" id="btn-market-next" class="scene-action-btn accent">İleri ▶</button>
-          </div>
-        </section>
-
-        <!-- Uçan Efekt Parçacıkları (Kalp, Para, Mama) -->
-        <div id="fx-layer" class="fx-layer" aria-hidden="true"></div>
-      </main>
-
-      <!-- Alt Yarı Saydam Durum Mesajı -->
-      <footer class="stage-footer">
-        <p id="status-message" class="status-message" aria-live="polite">Hazır.</p>
-      </footer>
-    </div>
-  </div>
-
-  <script src="data.js" defer></script>
-  <script src="app.js" defer></script>
+<main class="game">
+  <header>
+    <h1>Sokak Kedileri</h1>
+    <div class="stats"><span>Para <b id="money">0</b> ₺</span><span>Mama <b id="food">0</b></span></div>
+  </header>
+  <p id="quest"></p>
+  <svg id="stage" viewBox="0 0 600 300" role="img" aria-label="Oyun sahnesi"></svg>
+  <p id="hint"></p>
+  <div id="pad"><button data-k="ArrowLeft" aria-label="Sola">◀</button><button data-k="ArrowRight" aria-label="Sağa">▶</button><button data-k="act">E</button></div>
+  <p id="msg" aria-live="polite"></p>
+  <footer><span>← → yürü · E etkileşim</span><button id="reset" class="ghost">Oyunu sıfırla</button></footer>
+</main>
+<script src="game.js"></script>
 </body>
 </html>
