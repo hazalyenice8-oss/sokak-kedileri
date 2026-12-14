@@ -1,1338 +1,216 @@
-const STORAGE_KEY = "street_cats_state";
-const INITIAL_MONEY = 50;
-const INITIAL_FOOD = 0;
-const DEFAULT_INITIAL_HUNGER = 55;
-const FOOD_PRICE = 10;
-const WORK_REWARD = 10;
-const FEED_HUNGER_REDUCTION = 25;
-const HUNGER_INCREASE_STEP = 1;
-const HUNGER_TIMER_MS = 3500;
-const HUNGER_TICKS_PER_TIME_PHASE = 4;
-const CAT_SAD_THRESHOLD = 50;
-const FEED_FEEDBACK_DURATION_MS = 2600;
-const VALID_SCREENS = ["home", "market", "street"];
-const TIME_PHASES = [
-  { id: "morning", label: "Sabah", icon: "☀️" },
-  { id: "afternoon", label: "Öğle", icon: "🌤️" },
-  { id: "evening", label: "Akşam", icon: "🌅" },
-  { id: "night", label: "Gece", icon: "🌙" }
+// Sokak Kedileri v4: yan kaydırmalı, ok tuşlarıyla yürüdüğün kedi besleme simülatörü.
+const $ = id => document.getElementById(id);
+const KEY = 'sokak-kedileri-v5', W = 2600, GY = 262;   // W: dünyanın genişliği, GY: zemin çizgisi
+
+// 1) VERİ. rate: acıkma hızı, cost: gereken mama porsiyonu, lo-hi: kedinin dolaştığı aralık.
+// img: assets/cats/ içindeki PNG'ler (<ad>-hungry.png ve <ad>-happy.png). FACE: kedi görselleri sağa bakıyorsa 1, sola bakıyorsa -1.
+const FACE = 1;
+const IMG = n => ({sad:`assets/cats/${n}-hungry.png`, happy:`assets/cats/${n}-happy.png`});
+const CATS = [
+  {id:'tarcin', name:'Tarçın', lo:420,  hi:800,  color:'#e8873a', belly:'#fff1de', ink:'#1a1a24', rate:3, cost:1, start:80, img:IMG('tabby-cat')},
+  {id:'gece',   name:'Gece',   lo:850,  hi:1050, color:'#2b2b36', belly:'#454560', ink:'#9be564', rate:1, cost:2, start:65, img:IMG('black-cat')},
+  {id:'pamuk',  name:'Pamuk',  lo:1550, hi:1900, color:'#f4efe6', belly:'#ffffff', ink:'#1a1a24', rate:2, cost:1, start:60, img:IMG('white-cat')},
+  {id:'mozaik', name:'Mozaik', lo:2050, hi:2450, color:'#f4efe6', belly:'#ffffff', ink:'#1a1a24', rate:2, cost:1, start:70, img:IMG('calico-cat'), patch:true}
 ];
+const BOTTLES = [260, 380, 560, 720, 940, 1080, 1480, 1620, 1790, 2000, 2200, 2400];   // yerdeki şişeler
+const MARKET_X = 1330;
 
-let gameState = createDefaultState();
-let hungerTimerId = null;
-let feedFeedbackTimerId = null;
-let hazalWalkTimerId = null;
-let hungerTickCount = 0;
-let soundEnabled = true;
-let audioCtx = null;
+// 2) DURUM: Hazal'ın başta parası da mamasi da yok
+const fresh = () => ({money:0, food:0, picked:[], hunger:Object.fromEntries(CATS.map(c => [c.id, c.start]))});
+function load(){ try { return Object.assign(fresh(), JSON.parse(localStorage.getItem(KEY))); } catch { return fresh(); } }
+function save(){ try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} }
+let S = load(), picked = new Set(S.picked);
+let px = 90, dir = 1, lock = 0, armUntil = 0, armPose = -150, cam = 0;
+const keys = new Set(), found = new Set(), fx = [];
+const CS = CATS.map(c => ({c, x:(c.lo + c.hi) / 2, dir:1, tx:c.lo, wait:1, walking:false, mood:null}));   // kedilerin anlık durumu
+const isSad = c => S.hunger[c.id] >= 50;   // açlık 50 ve üstü: kedi üzgün
+const say = t => { $('msg').textContent = t; };
+const setText = (id, t) => { const e = $(id); if (e.textContent !== t) e.textContent = t; };
+const hud = () => { $('money').textContent = S.money; $('food').textContent = S.food; };
+const pop = (txt, x, y = 150) => fx.push({txt, x, y, t0: performance.now()});
 
-// data.js içindeki kedi listesini döndürür.
-function getCatsList() {
-  if (typeof CATS_DATA !== "undefined" && Array.isArray(CATS_DATA)) {
-    return CATS_DATA;
-  }
-  return [];
+// 3) EYLEMLER: E tuşuna basınca en yakındaki şey çalışır
+function targets(){
+  const t = [];
+  BOTTLES.forEach((x, i) => { if (!picked.has(i)) t.push({x, y:205, label:'Şişeyi al (+5 ₺)', run:() => pick(i)}); });
+  t.push({x:MARKET_X, y:165, label:'Mama al (10 ₺)', run:buy});
+  CS.forEach(s => t.push({x:s.x, y:145, label:isSad(s.c) ? s.c.name + "'e mama ver (" + s.c.cost + " porsiyon)" : s.c.name + "'i sev",
+    run:() => isSad(s.c) ? feed(s) : pet(s)}));
+  return t;
+}
+const nearest = () => targets().filter(o => Math.abs(o.x - px) < 44).sort((a, b) => Math.abs(a.x - px) - Math.abs(b.x - px))[0];
+function act(){
+  if (performance.now() < lock) return;
+  const o = nearest(); if (!o) return say('Burada yapacak bir şey yok.');
+  dir = o.x >= px ? 1 : -1; o.run();
+}
+const doArm = (pose, ms) => { armPose = pose; armUntil = lock = performance.now() + ms; };
+function pick(i){
+  picked.add(i); S.picked = [...picked]; S.money += 5; doArm(-40, 400);
+  pop('+5 ₺', BOTTLES[i], 200); say('Şişeyi çuvala attın: +5 ₺.'); save(); hud(); renderBottles();
+}
+function buy(){
+  if (S.money < 10) return say('Paran yok! Sokaktaki şişeleri topla (E).');
+  doArm(-150, 700); S.money -= 10; S.food += 1;
+  pop('−10 ₺', px, 130); say('Mamayı aldın ve kasada ödedin.'); save(); hud();
+}
+function feed(s){
+  const c = s.c;
+  if (S.food < c.cost) return say(c.name + ' için ' + c.cost + ' porsiyon mama lazım. Markete git.');
+  doArm(-70, 800); S.food -= c.cost; S.hunger[c.id] = Math.max(0, S.hunger[c.id] - 60); found.delete(c.id);
+  pop('♥', s.x, 120); say(c.name + ' karnını doyurdu ve mırlıyor.'); save(); hud();
+}
+function pet(s){ doArm(-90, 900); pop('♥', s.x, 120); say(s.c.name + ' seni ısırmadan mırladı.'); }
+function reset(){
+  S = fresh(); picked = new Set(); found.clear(); px = 90; save(); hud(); renderBottles();
+  say("Oyun sıfırlandı. Hazal'ın cebinde para da mama da yok."); 
 }
 
-// data.js içindeki sokak sahnelerini döndürür.
-function getStreetScenes() {
-  if (typeof STREET_SCENES_DATA !== "undefined" && Array.isArray(STREET_SCENES_DATA)) {
-    return STREET_SCENES_DATA;
-  }
-  return [];
+// 4) GÖREV METNİ
+function objective(){
+  const s = CS.find(k => isSad(k.c));
+  if (!s) return 'Tüm kediler tok! İstersen onları sev (E).';
+  const c = s.c, need = Math.max(0, c.cost - S.food) * 10;
+  if (S.food < c.cost) return S.money >= need
+    ? 'Görev: Markete git, mama al (' + (MARKET_X > px ? 'sağa →' : '← sola') + ')'
+    : 'Görev: Para lazım! Yerdeki şişeleri topla (E tuşu, +5 ₺)';
+  const d = s.x - px;
+  return Math.abs(d) < 70 ? 'Görev: ' + c.name + "'e mamayı ver (E)" : 'Görev: Aç kedi ' + c.name + "'i bul (" + (d > 0 ? 'sağda →' : '← solda') + ')';
 }
 
-// data.js içindeki market sahnelerini döndürür.
-function getMarketScenes() {
-  if (typeof MARKET_SCENES_DATA !== "undefined" && Array.isArray(MARKET_SCENES_DATA)) {
-    return MARKET_SCENES_DATA;
+// 5) ZAMAN: her 3 saniyede kediler biraz acıkır
+setInterval(() => { CATS.forEach(c => { S.hunger[c.id] = Math.min(100, S.hunger[c.id] + c.rate); }); save(); }, 3000);
+
+// 6) ÇİZİM: her şey SVG şekilleriyle çizilir
+function worldArt(){
+  const col = ['#3b4468', '#4a3f5e', '#33506b', '#5a4258'];
+  let s = `<rect y="${GY}" width="${W}" height="38" fill="#3d3a46"/><rect x="2000" y="${GY}" width="600" height="38" fill="#6b6477"/>`;
+  for (let i = 0; i < 58; i++) s += `<ellipse cx="${20 + i * 44}" cy="${272 + (i % 2) * 14}" rx="18" ry="6" fill="${i * 44 > 1980 ? '#7a7488' : '#4b4960'}"/>`;
+  for (let x = -10, i = 0; x < 1980; x += 150, i++){
+    if (x >= 1120 && x < 1470) continue;
+    const h = 110 + (i * 37) % 60;
+    s += `<rect x="${x}" y="${GY - h}" width="140" height="${h}" fill="${col[i % 4]}"/>`;
+    for (let j = 0; j < 3; j++) s += `<rect x="${x + 16 + j * 40}" y="${GY - h + 22}" width="18" height="24" rx="3" fill="${(i + j) % 2 ? '#f2b84b' : '#1c2542'}"/>`;
   }
-  return [];
+  s += `<rect x="38" y="212" width="42" height="50" rx="4" fill="#7a5a45"/><circle cx="46" cy="238" r="3" fill="#f2b84b"/>
+    <text x="59" y="204" text-anchor="middle" font-size="12" font-weight="600" fill="#f6e7b0" font-family="Fredoka,sans-serif">EV</text>`;
+  s += `<rect x="1140" y="110" width="310" height="152" fill="#34406a"/><rect x="1130" y="110" width="330" height="26" fill="#d8553f"/>
+    <rect x="1190" y="60" width="210" height="40" rx="10" fill="#f2b84b"/>
+    <text x="1295" y="88" text-anchor="middle" font-size="22" font-weight="600" fill="#1c2542" font-family="Fredoka,sans-serif">PATİ MARKET</text>
+    <rect x="1280" y="170" width="100" height="56" rx="4" fill="#0f1830"/><rect x="1264" y="226" width="132" height="20" fill="#7a5a45"/><rect x="1150" y="210" width="70" height="52" fill="#9b7a52"/><rect x="1420" y="210" width="24" height="52" fill="#9b7a52"/>`;
+  s += `<rect x="2000" y="150" width="600" height="112" fill="#2f6f8f"/><rect x="2000" y="150" width="600" height="12" fill="#f2b84b" opacity=".4"/>
+    <path d="M2300 170h90l-10 16h-70z" fill="#1c2542"/><rect x="2330" y="156" width="30" height="14" fill="#1c2542"/><rect x="2000" y="214" width="600" height="4" fill="#cfd3dd"/>`;
+  for (let x = 2010; x < 2600; x += 60) s += `<rect x="${x}" y="206" width="4" height="12" fill="#cfd3dd"/>`;
+  s += `<rect x="2150" y="238" width="80" height="8" fill="#7a5a45"/><rect x="2158" y="246" width="6" height="16" fill="#7a5a45"/><rect x="2216" y="246" width="6" height="16" fill="#7a5a45"/>`;
+  [300, 700, 1000, 1550, 1900].forEach(x => { s += `<circle cx="${x}" cy="150" r="46" fill="#f2b84b" opacity=".12"/><path d="M${x} ${GY}V140" stroke="#1c2542" stroke-width="5"/><circle cx="${x}" cy="138" r="8" fill="#f6e7b0"/>`; });
+  return s;
+}
+function farArt(){
+  let s = '';
+  for (let i = 0; i < 14; i++) s += `<rect x="${i * 150}" y="${190 - (90 + (i * 37) % 70)}" width="110" height="${90 + (i * 37) % 70 + 72}" fill="#232a47"/>`;
+  return s;
 }
 
-// Kedi kimliğine göre tanım nesnesini bulur.
-function findCatById(catId) {
-  const cats = getCatsList();
-  for (let i = 0; i < cats.length; i += 1) {
-    if (cats[i].id === catId) {
-      return cats[i];
+function catArt(c, sad){
+  if (c.img) return `<image href="${sad ? c.img.sad : c.img.happy}" x="-75" y="-135" width="150" height="135" preserveAspectRatio="xMidYMax meet"/>`;
+  const k = c.color, ink = c.ink;
+  const ears = sad ? `<path d="M-24 -70L-35 -86L-8 -82Z M24 -70L35 -86L8 -82Z" fill="${k}"/>` : `<path d="M-23 -74L-21 -98L-5 -84Z M23 -74L21 -98L5 -84Z" fill="${k}"/>`;
+  const eyes = sad
+    ? `<path d="M-15 -62a5.5 5.5 0 0 0 11 0Z M4 -62a5.5 5.5 0 0 0 11 0Z" fill="#fff"/><circle cx="-9.5" cy="-60" r="2.6" fill="${ink}"/><circle cx="9.5" cy="-60" r="2.6" fill="${ink}"/><path d="M-16 -71L-4 -75M16 -71L4 -75" stroke="${ink}" stroke-width="2.5" stroke-linecap="round"/>`
+    : `<path d="M-15 -62q5.5 -8 11 0M4 -62q5.5 -8 11 0" stroke="${ink}" stroke-width="3" fill="none" stroke-linecap="round"/>`;
+  const mouth = sad ? `<path d="M-5 -45q5 -4 10 0" stroke="${ink}" stroke-width="2" fill="none"/>` : `<path d="M-7 -49q3.5 6 7 0q3.5 6 7 0" stroke="${ink}" stroke-width="2" fill="none"/>`;
+  const patch = c.patch ? `<circle cx="-14" cy="-70" r="7" fill="#e8873a"/><circle cx="16" cy="-28" r="12" fill="#2b2b36"/><circle cx="-18" cy="-22" r="8" fill="#e8873a"/>` : '';
+  return `<g class="${sad ? 'sad' : 'happy'}"><path class="tail" d="M26 -14q34 0 30 -44" stroke="${k}" stroke-width="11" fill="none" stroke-linecap="round"/>
+    <ellipse cy="-26" rx="30" ry="26" fill="${k}"/><ellipse cy="-20" rx="16" ry="17" fill="${c.belly}"/>
+    <ellipse cx="-14" cy="-3" rx="11" ry="6" fill="${k}"/><ellipse cx="14" cy="-3" rx="11" ry="6" fill="${k}"/>
+    ${ears}<circle cy="-62" r="24" fill="${k}"/>${patch}${eyes}<path d="M-3 -54h6l-3 4z" fill="#f08a9b"/>${mouth}
+    <path d="M-26 -52l-14 -2M-26 -48l-14 3M26 -52l14 -2M26 -48l14 3" stroke="#f3ead8" stroke-opacity=".6" stroke-width="1.5"/></g>`;
+}
+
+const HUM = `<g id="hum"><g id="hf">
+  <g id="sack" display="none"><ellipse cx="-30" cy="46" rx="16" ry="22" fill="#9b7a52"/><path d="M-37 26q7 -7 14 0" stroke="#6e5436" stroke-width="3" fill="none"/></g>
+  <g id="legL"><rect x="-5.5" width="11" height="34" rx="4" fill="#2f3b5c"/></g><g id="legR"><rect x="-5.5" width="11" height="34" rx="4" fill="#2f3b5c"/></g>
+  <rect x="-21" y="10" width="42" height="58" rx="15" fill="#d8553f"/>
+  <circle cy="-6" r="20" fill="#f1c08f"/><path d="M-21 -8a21 21 0 0 1 42 0q-21 -12 -42 0Z" fill="#3a2a24"/>
+  <circle cx="-7" cy="-4" r="2.2" fill="#2a1a14"/><circle cx="7" cy="-4" r="2.2" fill="#2a1a14"/><path d="M-6 5q6 5 12 0" stroke="#2a1a14" stroke-width="2" fill="none"/>
+  <rect id="bag" x="-9" y="38" width="18" height="20" rx="4" fill="#f2b84b" display="none"/>
+  <g id="arm"><rect x="-4.5" width="9" height="30" rx="4" fill="#d8553f"/><circle cy="31" r="5" fill="#f1c08f"/></g>
+</g></g>`;
+
+function renderBottles(){
+  $('bt').innerHTML = BOTTLES.map((x, i) => picked.has(i) ? '' :
+    `<g transform="translate(${x},${GY})"><rect x="-6" y="-20" width="12" height="16" rx="3" fill="#5fbf8a"/><rect x="-2.5" y="-29" width="5" height="10" fill="#5fbf8a"/><rect x="-3.5" y="-17" width="2.5" height="9" fill="#fff" opacity=".55"/></g>`).join('');
+}
+
+// 7) OYUN DÖNGÜSÜ: hareket, kediler, kamera, animasyon
+let last = 0;
+function frame(t){
+  const dt = Math.min(0.05, (t - last) / 1000); last = t;
+  const L = keys.has('ArrowLeft') || keys.has('a'), R = keys.has('ArrowRight') || keys.has('d');
+  const moving = L !== R && t > lock;
+  if (moving){ dir = R ? 1 : -1; px = Math.max(24, Math.min(W - 24, px + dir * 170 * dt)); }
+  const sw = moving ? Math.sin(t / 90) * 28 : 0;
+  const arm = t < armUntil ? armPose + (armPose === -90 ? Math.sin(t / 90) * 14 : 0) : moving ? -sw : 0;
+  $('legL').setAttribute('transform', `translate(-7,62) rotate(${sw})`);
+  $('legR').setAttribute('transform', `translate(7,62) rotate(${-sw})`);
+  $('arm').setAttribute('transform', `translate(19,18) rotate(${arm})`);
+  $('hum').setAttribute('transform', `translate(${px},170)`);
+  $('hf').setAttribute('transform', `translate(0,${moving ? -Math.abs(Math.sin(t / 90)) * 4 : 0}) scale(${dir},1)`);
+  $('sack').setAttribute('display', S.picked.length ? 'inline' : 'none');
+  $('bag').setAttribute('display', S.food > 0 ? 'inline' : 'none');
+
+  CS.forEach(s => {                                   // kediler kendi başına dolaşır
+    const c = s.c, sad = isSad(c);
+    if (sad && Math.abs(s.x - px) < 90){ s.dir = px > s.x ? 1 : -1; s.walking = false; }   // Hazal yaklaşınca durup bakar
+    else if (s.wait > 0){ s.wait -= dt; s.walking = false; }
+    else {
+      const d = s.tx - s.x;
+      if (Math.abs(d) < 4){ s.wait = 1 + Math.random() * 2.5; s.tx = c.lo + Math.random() * (c.hi - c.lo); s.walking = false; }
+      else { s.dir = d > 0 ? 1 : -1; s.x += s.dir * (sad ? 24 : 42) * dt; s.walking = true; }   // aç kedi yavaş yürür
     }
-  }
-  return null;
-}
-
-// Market sahne kimliğine göre sahne tanımını bulur.
-function findMarketScene(nodeId) {
-  const scenes = getMarketScenes();
-  for (let i = 0; i < scenes.length; i += 1) {
-    if (scenes[i].id === nodeId) {
-      return scenes[i];
-    }
-  }
-  return scenes[0] || null;
-}
-
-// Sayıyı belirtilen alt ve üst sınırlar arasında tutar.
-function clampNumber(value, min, max) {
-  if (value < min) {
-    return min;
-  }
-  if (value > max) {
-    return max;
-  }
-  return value;
-}
-
-// Yeni 4 kedi için varsayılan açlık haritasını oluşturur.
-function createDefaultCatsHunger() {
-  const catsHunger = {};
-  const cats = getCatsList();
-
-  for (let i = 0; i < cats.length; i += 1) {
-    const cat = cats[i];
-    const initialValue = Number.isFinite(cat.initialHunger)
-      ? cat.initialHunger
-      : DEFAULT_INITIAL_HUNGER;
-    catsHunger[cat.id] = clampNumber(initialValue, 0, 100);
-  }
-
-  return catsHunger;
-}
-
-// Varsayılan başlangıç oyun durumunu oluşturur.
-function createDefaultState() {
-  return {
-    money: INITIAL_MONEY,
-    food: INITIAL_FOOD,
-    cart: 0,
-    catsHunger: createDefaultCatsHunger(),
-    activeScreen: "home",
-    activeStreetIndex: 0,
-    activeMarketNode: "exterior",
-    day: 1,
-    timeIndex: 0
-  };
-}
-
-// localStorage'dan oyun durumunu güvenle yükler ve yeni 4 kedi yapısına uyarlar.
-function loadState() {
-  try {
-    const savedText = localStorage.getItem(STORAGE_KEY);
-    if (!savedText) {
-      return createDefaultState();
-    }
-
-    const data = JSON.parse(savedText);
-    const defaults = createDefaultState();
-    const streets = getStreetScenes();
-    const validMarketIds = getMarketScenes().map(function (s) { return s.id; });
-
-    const money = Number.isFinite(data.money) ? Math.max(0, data.money) : defaults.money;
-    const food = Number.isFinite(data.food) ? Math.max(0, data.food) : defaults.food;
-    const cart = Number.isFinite(data.cart) ? Math.max(0, Math.floor(data.cart)) : defaults.cart;
-    const activeScreen = VALID_SCREENS.includes(data.activeScreen)
-      ? data.activeScreen
-      : defaults.activeScreen;
-    const activeStreetIndex = Number.isFinite(data.activeStreetIndex) && streets.length > 0
-      ? clampNumber(Math.floor(data.activeStreetIndex), 0, streets.length - 1)
-      : defaults.activeStreetIndex;
-    const activeMarketNode = validMarketIds.includes(data.activeMarketNode)
-      ? data.activeMarketNode
-      : defaults.activeMarketNode;
-    const day = Number.isFinite(data.day) && data.day >= 1 ? Math.floor(data.day) : defaults.day;
-    const timeIndex = Number.isFinite(data.timeIndex)
-      ? clampNumber(Math.floor(data.timeIndex), 0, TIME_PHASES.length - 1)
-      : defaults.timeIndex;
-
-    const catsHunger = createDefaultCatsHunger();
-    const savedCatsHunger =
-      data.catsHunger && typeof data.catsHunger === "object" ? data.catsHunger : null;
-    const cats = getCatsList();
-
-    for (let i = 0; i < cats.length; i += 1) {
-      const cat = cats[i];
-      if (savedCatsHunger && Number.isFinite(savedCatsHunger[cat.id])) {
-        catsHunger[cat.id] = clampNumber(savedCatsHunger[cat.id], 0, 100);
-      }
-    }
-
-    return {
-      money: money,
-      food: food,
-      cart: cart,
-      catsHunger: catsHunger,
-      activeScreen: activeScreen,
-      activeStreetIndex: activeStreetIndex,
-      activeMarketNode: activeMarketNode,
-      day: day,
-      timeIndex: timeIndex
-    };
-  } catch (error) {
-    return createDefaultState();
-  }
-}
-
-// Güncel oyun durumunu localStorage'a kaydeder.
-function saveState() {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(gameState));
-  } catch (error) {
-    // Depolama erişilemiyorsa sessizce devam et.
-  }
-}
-
-// Verilen kedi kimliği için güncel açlık değerini döndürür.
-function getCatHunger(catId) {
-  const value = gameState.catsHunger ? gameState.catsHunger[catId] : undefined;
-  if (Number.isFinite(value)) {
-    return clampNumber(value, 0, 100);
-  }
-  const cat = findCatById(catId);
-  const fallback = cat && Number.isFinite(cat.initialHunger)
-    ? cat.initialHunger
-    : DEFAULT_INITIAL_HUNGER;
-  return clampNumber(fallback, 0, 100);
-}
-
-// Hafif Web Audio ses efektleri için ses bağlamını başlatır.
-function getAudioContext() {
-  if (!soundEnabled) {
-    return null;
-  }
-  try {
-    const AudioCtx = window.AudioContext || window.webkitAudioContext;
-    if (!AudioCtx) {
-      return null;
-    }
-    if (!audioCtx) {
-      audioCtx = new AudioCtx();
-    }
-    if (audioCtx.state === "suspended") {
-      audioCtx.resume();
-    }
-    return audioCtx;
-  } catch (error) {
-    return null;
-  }
-}
-
-// Kısa sentezlenmiş ses efektleri çalar ("purr", "coin", "buy", "step", "warn").
-function playSound(type) {
-  const ctx = getAudioContext();
-  if (!ctx) {
-    return;
-  }
-
-  try {
-    const now = ctx.currentTime;
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-
-    if (type === "purr") {
-      osc.type = "triangle";
-      osc.frequency.setValueAtTime(523.25, now);
-      osc.frequency.exponentialRampToValueAtTime(783.99, now + 0.14);
-      gain.gain.setValueAtTime(0.08, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
-      osc.start(now);
-      osc.stop(now + 0.25);
-    } else if (type === "coin") {
-      osc.type = "sine";
-      osc.frequency.setValueAtTime(880, now);
-      osc.frequency.setValueAtTime(1174.66, now + 0.06);
-      gain.gain.setValueAtTime(0.07, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
-      osc.start(now);
-      osc.stop(now + 0.21);
-    } else if (type === "buy") {
-      osc.type = "sine";
-      osc.frequency.setValueAtTime(659.25, now);
-      osc.frequency.setValueAtTime(987.77, now + 0.07);
-      gain.gain.setValueAtTime(0.07, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
-      osc.start(now);
-      osc.stop(now + 0.23);
-    } else if (type === "step") {
-      osc.type = "sine";
-      osc.frequency.setValueAtTime(340, now);
-      osc.frequency.exponentialRampToValueAtTime(420, now + 0.06);
-      gain.gain.setValueAtTime(0.035, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
-      osc.start(now);
-      osc.stop(now + 0.09);
-    } else if (type === "warn") {
-      osc.type = "sine";
-      osc.frequency.setValueAtTime(240, now);
-      osc.frequency.exponentialRampToValueAtTime(170, now + 0.14);
-      gain.gain.setValueAtTime(0.06, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
-      osc.start(now);
-      osc.stop(now + 0.17);
-    }
-  } catch (error) {
-    // Ses hatası olursa sessizce geç.
-  }
-}
-
-// Alt durum çubuğunda kısa bilgi mesajı gösterir.
-function showMessage(text) {
-  const messageEl = document.getElementById("status-message");
-  if (messageEl) {
-    messageEl.textContent = text;
-  }
-}
-
-// Sahne içinde hedef elemanın üzerinde uçan parçacık metni oluşturur.
-function spawnFloatingFx(targetEl, text, variantClass) {
-  const fxLayer = document.getElementById("fx-layer");
-  const stage = document.querySelector(".scene-stage");
-  if (!fxLayer || !stage || !targetEl) {
-    return;
-  }
-
-  const stageRect = stage.getBoundingClientRect();
-  const targetRect = targetEl.getBoundingClientRect();
-  if (stageRect.width === 0 || stageRect.height === 0) {
-    return;
-  }
-
-  const xPercent = ((targetRect.left + targetRect.width / 2 - stageRect.left) / stageRect.width) * 100;
-  const yPercent = ((targetRect.top + targetRect.height * 0.26 - stageRect.top) / stageRect.height) * 100;
-
-  const particle = document.createElement("span");
-  particle.className = "floating-fx" + (variantClass ? " " + variantClass : "");
-  particle.textContent = text;
-  particle.style.left = xPercent + "%";
-  particle.style.top = yPercent + "%";
-
-  fxLayer.appendChild(particle);
-  setTimeout(function () {
-    if (particle.parentNode) {
-      particle.parentNode.removeChild(particle);
-    }
-  }, 1200);
-}
-
-// Bir elemana geçici animasyon sınıfı uygular.
-function triggerAnimation(element, className) {
-  if (!element) {
-    return;
-  }
-  element.classList.remove(className);
-  void element.offsetWidth;
-  element.classList.add(className);
-  setTimeout(function () {
-    element.classList.remove(className);
-  }, 600);
-}
-
-// Görsel yüklenene kadar gizler, yüklenince görünür yapar.
-function bindImageState(imageEl) {
-  if (!imageEl || imageEl.dataset.boundImage === "true") {
-    return;
-  }
-
-  imageEl.dataset.boundImage = "true";
-
-  function applyLoadedState() {
-    if (imageEl.naturalWidth > 0) {
-      imageEl.classList.add("loaded");
-    } else {
-      imageEl.classList.remove("loaded");
-    }
-  }
-
-  imageEl.addEventListener("load", applyLoadedState);
-  imageEl.addEventListener("error", function () {
-    imageEl.classList.remove("loaded");
-  });
-
-  if (imageEl.getAttribute("src") && imageEl.complete) {
-    applyLoadedState();
-  }
-}
-
-// Görsel kaynağını günceller ve yüklenene kadar durumu sıfırlar.
-function setImageSource(imageEl, srcPath) {
-  if (!imageEl || imageEl.dataset.targetSrc === srcPath) {
-    return;
-  }
-
-  imageEl.dataset.targetSrc = srcPath;
-  imageEl.classList.remove("loaded");
-  imageEl.src = srcPath;
-}
-
-// Kedi kimliği ve açlık seviyesine göre -hungry.png / -happy.png görsel yolunu döndürür.
-function getCatImagePath(cat, hunger) {
-  const mood = hunger > CAT_SAD_THRESHOLD ? "hungry" : "happy";
-  return "assets/cats/" + cat.id + "-cat-" + mood + ".png";
-}
-
-// Hazal'ı aktif sokak sahnesinde belirtilen konuma yürütür.
-function moveHazalOnStreet(leftPercent, bottomPercent, animateWalk) {
-  const hazalEl = document.getElementById("hazal-street");
-  if (!hazalEl) {
-    return;
-  }
-
-  hazalEl.style.left = leftPercent + "%";
-  hazalEl.style.bottom = bottomPercent + "%";
-
-  if (hazalWalkTimerId !== null) {
-    clearTimeout(hazalWalkTimerId);
-    hazalWalkTimerId = null;
-  }
-
-  if (animateWalk) {
-    hazalEl.classList.add("is-walking");
-    hazalWalkTimerId = setTimeout(function () {
-      hazalEl.classList.remove("is-walking");
-      hazalWalkTimerId = null;
-    }, 520);
-  } else {
-    hazalEl.classList.remove("is-walking");
-  }
-}
-
-// Aktif sokak sahnesini ve o sokaktaki kediyi render eder.
-function renderStreetScene() {
-  const streets = getStreetScenes();
-  if (streets.length === 0) {
-    return;
-  }
-
-  const index = clampNumber(gameState.activeStreetIndex, 0, streets.length - 1);
-  gameState.activeStreetIndex = index;
-  const street = streets[index];
-
-  const bgImage = document.getElementById("street-bg-image");
-  if (bgImage) {
-    bindImageState(bgImage);
-    setImageSource(bgImage, street.image);
-    bgImage.alt = street.title;
-  }
-
-  const titlePill = document.getElementById("street-title-pill");
-  if (titlePill) {
-    titlePill.textContent = street.title + " (" + (index + 1) + "/" + streets.length + ")";
-  }
-
-  if (street.hazalDefault) {
-    moveHazalOnStreet(street.hazalDefault.left, street.hazalDefault.bottom, false);
-  }
-
-  renderActiveStreetCat(street.catId);
-  renderRegionMenu();
-}
-
-// Aktif sokağa ait kediyi sahneye yerleştirir ve açlık/mutlu görselini günceller.
-function renderActiveStreetCat(catId) {
-  const layer = document.getElementById("street-cat-layer");
-  if (!layer) {
-    return;
-  }
-
-  const cat = findCatById(catId);
-  if (!cat) {
-    layer.innerHTML = "";
-    return;
-  }
-
-  const hunger = getCatHunger(cat.id);
-  const isHungry = hunger > CAT_SAD_THRESHOLD;
-  let catEl = layer.querySelector('.street-cat[data-cat-id="' + cat.id + '"]');
-
-  if (!catEl) {
-    layer.innerHTML = "";
-
-    catEl = document.createElement("button");
-    catEl.type = "button";
-    catEl.className = "street-cat " + (cat.motion === "walk" ? "motion-walk" : "motion-sit");
-    catEl.dataset.catId = cat.id;
-    catEl.setAttribute("aria-label", cat.name + " yanına git ve mama ver");
-
-    if (cat.pos) {
-      catEl.style.left = cat.pos.left + "%";
-      catEl.style.bottom = cat.pos.bottom + "%";
-      catEl.style.width = cat.pos.width + "%";
-    }
-
-    const miniHud = document.createElement("div");
-    miniHud.className = "cat-mini-hud";
-
-    const miniHeader = document.createElement("div");
-    miniHeader.className = "cat-mini-header";
-
-    const nameEl = document.createElement("span");
-    nameEl.textContent = cat.name;
-
-    const moodChip = document.createElement("span");
-    moodChip.className = "cat-mood-chip";
-
-    miniHeader.appendChild(nameEl);
-    miniHeader.appendChild(moodChip);
-
-    const barOuter = document.createElement("div");
-    barOuter.className = "hunger-bar-outer";
-
-    const barInner = document.createElement("div");
-    barInner.className = "hunger-bar-inner";
-    barOuter.appendChild(barInner);
-
-    miniHud.appendChild(miniHeader);
-    miniHud.appendChild(barOuter);
-
-    const spriteWrap = document.createElement("div");
-    spriteWrap.className = "cat-sprite-wrap";
-
-    const shadow = document.createElement("span");
-    shadow.className = "cat-shadow";
-    shadow.setAttribute("aria-hidden", "true");
-
-    const imageEl = document.createElement("img");
-    imageEl.className = "image-content cat-image";
-    imageEl.alt = cat.name;
-    bindImageState(imageEl);
-
-    spriteWrap.appendChild(shadow);
-    spriteWrap.appendChild(imageEl);
-
-    catEl.appendChild(miniHud);
-    catEl.appendChild(spriteWrap);
-    layer.appendChild(catEl);
-  }
-
-  catEl.classList.toggle("is-hungry", isHungry);
-
-  const moodChip = catEl.querySelector(".cat-mood-chip");
-  if (moodChip) {
-    moodChip.textContent = isHungry ? "Aç " + hunger + "%" : "Mutlu " + hunger + "%";
-  }
-
-  const barInner = catEl.querySelector(".hunger-bar-inner");
-  if (barInner) {
-    barInner.style.width = hunger + "%";
-    barInner.classList.remove("level-good", "level-warn", "level-danger");
-    if (isHungry) {
-      barInner.classList.add("level-danger");
-    } else if (hunger > 25) {
-      barInner.classList.add("level-warn");
-    } else {
-      barInner.classList.add("level-good");
-    }
-  }
-
-  const catImage = catEl.querySelector(".cat-image");
-  if (catImage) {
-    setImageSource(catImage, getCatImagePath(cat, hunger));
-  }
-}
-
-// Bölge Değiştir menüsünü 4 sokak ve kedilerin güncel açlık durumuyla doldurur.
-function renderRegionMenu() {
-  const menu = document.getElementById("region-menu");
-  if (!menu) {
-    return;
-  }
-
-  const streets = getStreetScenes();
-  menu.innerHTML = "";
-
-  for (let i = 0; i < streets.length; i += 1) {
-    const street = streets[i];
-    const cat = findCatById(street.catId);
-    const hunger = cat ? getCatHunger(cat.id) : 0;
-    const isHungry = hunger > CAT_SAD_THRESHOLD;
-
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "region-option" + (i === gameState.activeStreetIndex ? " active" : "");
-    btn.dataset.streetIndex = String(i);
-
-    const meta = document.createElement("div");
-    meta.className = "region-option-meta";
-    const title = document.createElement("strong");
-    title.textContent = street.title;
-    const catLabel = document.createElement("small");
-    catLabel.textContent = cat ? cat.name : "";
-    meta.appendChild(title);
-    meta.appendChild(catLabel);
-
-    const badge = document.createElement("span");
-    badge.className = "region-badge " + (isHungry ? "hungry" : "happy");
-    badge.textContent = isHungry ? "Aç" : "Mutlu";
-
-    btn.appendChild(meta);
-    btn.appendChild(badge);
-    menu.appendChild(btn);
-  }
-}
-
-// Bölge Değiştir menüsünü açar veya kapatır.
-function toggleRegionMenu(forceOpen) {
-  const menu = document.getElementById("region-menu");
-  const button = document.getElementById("btn-street-regions");
-  if (!menu || !button) {
-    return;
-  }
-
-  const shouldOpen = typeof forceOpen === "boolean" ? forceOpen : menu.hidden;
-  menu.hidden = !shouldOpen;
-  button.setAttribute("aria-expanded", String(shouldOpen));
-}
-
-// Sokaklar arasında ileri/geri geçiş yapar.
-function stepStreet(delta) {
-  const streets = getStreetScenes();
-  if (streets.length === 0) {
-    return;
-  }
-
-  const nextIndex = (gameState.activeStreetIndex + delta + streets.length) % streets.length;
-  gameState.activeStreetIndex = nextIndex;
-  toggleRegionMenu(false);
-  hideFeedFeedback();
-  saveState();
-  playSound("step");
-  renderStreetScene();
-  showMessage(streets[nextIndex].title + " bölgesine geçildi.");
-}
-
-// Bölge listesinden seçilen sokağa doğrudan geçer.
-function selectStreetByIndex(index) {
-  const streets = getStreetScenes();
-  if (index < 0 || index >= streets.length) {
-    return;
-  }
-
-  gameState.activeStreetIndex = index;
-  toggleRegionMenu(false);
-  hideFeedFeedback();
-  saveState();
-  playSound("step");
-  renderStreetScene();
-  showMessage(streets[index].title + " bölgesine geçildi.");
-}
-
-// Market sahnesi için tıklanabilir bir hotspot butonu oluşturur.
-function createMarketHotspot(config) {
-  const btn = document.createElement("button");
-  btn.type = "button";
-  btn.className = "scene-hotspot " + (config.extraClass || "");
-  btn.style.left = config.left + "%";
-  btn.style.top = config.top + "%";
-  btn.setAttribute("aria-label", config.title);
-
-  if (config.bagHighlight) {
-    const bag = document.createElement("span");
-    bag.className = "bag-highlight";
-    bag.style.width = config.bagHighlight.w + "px";
-    bag.style.height = config.bagHighlight.h + "px";
-    btn.appendChild(bag);
-  } else {
-    const ring = document.createElement("span");
-    ring.className = "hotspot-ring";
-    const prop = document.createElement("span");
-    prop.className = "hotspot-prop";
-    prop.setAttribute("aria-hidden", "true");
-    prop.textContent = config.icon || "➜";
-    btn.appendChild(ring);
-    btn.appendChild(prop);
-  }
-
-  const tag = document.createElement("span");
-  tag.className = "hotspot-tag";
-  const strong = document.createElement("strong");
-  strong.textContent = config.title;
-  tag.appendChild(strong);
-
-  if (config.subtitle) {
-    const small = document.createElement("small");
-    small.textContent = config.subtitle;
-    tag.appendChild(small);
-  }
-
-  btn.appendChild(tag);
-  btn.addEventListener("click", function () {
-    config.onClick(btn);
-  });
-  return btn;
-}
-
-// 5 aşamalı market keşif sahnesini ve sahneye özgü etkileşim noktalarını çizer.
-function renderMarketScene() {
-  const scenes = getMarketScenes();
-  const node = findMarketScene(gameState.activeMarketNode);
-  if (!node) {
-    return;
-  }
-
-  const stepIndex = scenes.indexOf(node);
-  const bgImage = document.getElementById("market-bg-image");
-  if (bgImage) {
-    bindImageState(bgImage);
-    setImageSource(bgImage, node.image);
-    bgImage.alt = node.title;
-  }
-
-  const titlePill = document.getElementById("market-title-pill");
-  if (titlePill) {
-    titlePill.textContent = node.title + " (" + (stepIndex + 1) + "/" + scenes.length + ")";
-  }
-
-  const stepHint = document.getElementById("market-step-hint");
-  if (stepHint) {
-    stepHint.textContent = node.hint;
-  }
-
-  const prevBtn = document.getElementById("btn-market-prev");
-  const nextBtn = document.getElementById("btn-market-next");
-  if (prevBtn) {
-    prevBtn.disabled = !node.prevNode;
-  }
-  if (nextBtn) {
-    nextBtn.disabled = !node.nextNode;
-  }
-
-  const cartPanel = document.getElementById("market-cart-panel");
-  if (cartPanel) {
-    cartPanel.hidden = !(node.id === "petfood" || node.id === "checkout" || gameState.cart > 0);
-  }
-
-  const hotspotsLayer = document.getElementById("market-hotspots");
-  if (!hotspotsLayer) {
-    return;
-  }
-  hotspotsLayer.innerHTML = "";
-
-  if (node.id === "exterior") {
-    hotspotsLayer.appendChild(createMarketHotspot({
-      left: 44,
-      top: 52,
-      icon: "🚪",
-      title: "İçeri Gir",
-      subtitle: "Markete Adım At",
-      onClick: function () { navigateMarket("entrance"); }
-    }));
-    hotspotsLayer.appendChild(createMarketHotspot({
-      left: 82,
-      top: 68,
-      icon: "🐾",
-      title: "Sokağa Dön",
-      subtitle: "Marketten Ayrıl",
-      onClick: function () { switchScreen("street"); }
-    }));
-  } else if (node.id === "entrance") {
-    hotspotsLayer.appendChild(createMarketHotspot({
-      left: 55,
-      top: 54,
-      icon: "⬆️",
-      title: "Reyonlara İlerle",
-      subtitle: "Orta Koridor",
-      onClick: function () { navigateMarket("aisle"); }
-    }));
-    hotspotsLayer.appendChild(createMarketHotspot({
-      left: 16,
-      top: 56,
-      icon: "🚪",
-      title: "Dışarı Çık",
-      subtitle: "Dış Cephe",
-      onClick: function () { navigateMarket("exterior"); }
-    }));
-  } else if (node.id === "aisle") {
-    hotspotsLayer.appendChild(createMarketHotspot({
-      left: 49,
-      top: 52,
-      icon: "🐱",
-      title: "Kedi Maması Reyonu",
-      subtitle: "İleri Git",
-      onClick: function () { navigateMarket("petfood"); }
-    }));
-  } else if (node.id === "petfood") {
-    hotspotsLayer.appendChild(createMarketHotspot({
-      left: 22,
-      top: 32,
-      extraClass: "hotspot-bag",
-      bagHighlight: { w: 94, h: 72 },
-      title: "Meow & Feast (+1)",
-      subtitle: FOOD_PRICE + " ₺ · Sepete Ekle",
-      onClick: function (el) { addToCart(1, el); }
-    }));
-    hotspotsLayer.appendChild(createMarketHotspot({
-      left: 38,
-      top: 50,
-      extraClass: "hotspot-bag",
-      bagHighlight: { w: 88, h: 68 },
-      title: "Purr Kibble (+1)",
-      subtitle: FOOD_PRICE + " ₺ · Sepete Ekle",
-      onClick: function (el) { addToCart(1, el); }
-    }));
-    hotspotsLayer.appendChild(createMarketHotspot({
-      left: 43,
-      top: 82,
-      extraClass: "hotspot-bag",
-      bagHighlight: { w: 108, h: 52 },
-      title: "Büyük Paket (+3)",
-      subtitle: (FOOD_PRICE * 3) + " ₺ · Sepete Ekle",
-      onClick: function (el) { addToCart(3, el); }
-    }));
-    hotspotsLayer.appendChild(createMarketHotspot({
-      left: 85,
-      top: 56,
-      icon: "🧾",
-      title: "Kasaya Git",
-      subtitle: "Ödeme Yap",
-      onClick: function () { navigateMarket("checkout"); }
-    }));
-  } else if (node.id === "checkout") {
-    const totalCost = gameState.cart * FOOD_PRICE;
-    hotspotsLayer.appendChild(createMarketHotspot({
-      left: 64,
-      top: 62,
-      icon: "💳",
-      title: "Ödeme Yap",
-      subtitle: gameState.cart > 0
-        ? gameState.cart + " Mama · " + totalCost + " ₺"
-        : "Sepet Boş",
-      onClick: function (el) { checkoutCart(el); }
-    }));
-    hotspotsLayer.appendChild(createMarketHotspot({
-      left: 46,
-      top: 43,
-      icon: "🚪",
-      title: "Marketten Çık",
-      subtitle: "Dış Cephe",
-      onClick: function () { navigateMarket("exterior"); }
-    }));
-  }
-}
-
-// Market içinde hedeflenen sahneye geçer.
-function navigateMarket(nodeId) {
-  const node = findMarketScene(nodeId);
-  if (!node) {
-    return;
-  }
-
-  gameState.activeMarketNode = node.id;
-  saveState();
-  playSound("step");
-  renderMarketScene();
-  showMessage(node.title + ".");
-}
-
-// Sepete kedi maması ekler.
-function addToCart(quantity, sourceEl) {
-  const amount = Number.isFinite(quantity) && quantity > 0 ? Math.floor(quantity) : 1;
-  gameState.cart += amount;
-  saveState();
-  updateHeaderInfo();
-  renderMarketScene();
-  playSound("coin");
-  showMessage("Sepete +" + amount + " mama eklendi. Ödemek için kasaya git.");
-
-  if (sourceEl) {
-    spawnFloatingFx(sourceEl, "+" + amount + " Sepete", "fx-food");
-  }
-}
-
-// Sepeti temizler.
-function clearCart() {
-  if (gameState.cart <= 0) {
-    return;
-  }
-  gameState.cart = 0;
-  saveState();
-  updateHeaderInfo();
-  renderMarketScene();
-  showMessage("Sepet temizlendi.");
-}
-
-// Kasada ödeme yaparak sepetteki mamaları mama stoğuna ekler.
-function checkoutCart(sourceEl) {
-  if (gameState.cart <= 0) {
-    playSound("warn");
-    showMessage("Sepetin boş! Önce kedi maması reyonundan mama ekle.");
-    if (sourceEl) {
-      spawnFloatingFx(sourceEl, "Sepet boş!", "fx-warn");
-    }
-    return;
-  }
-
-  const totalCost = gameState.cart * FOOD_PRICE;
-  if (gameState.money < totalCost) {
-    playSound("warn");
-    showMessage("Yetersiz para (" + totalCost + " ₺ gerekli). Evde çalışarak para kazanabilirsin.");
-    if (sourceEl) {
-      spawnFloatingFx(sourceEl, "Yetersiz ₺!", "fx-warn");
-    }
-    return;
-  }
-
-  const boughtAmount = gameState.cart;
-  gameState.money -= totalCost;
-  gameState.food += boughtAmount;
-  gameState.cart = 0;
-  saveState();
-  updateUI();
-  playSound("buy");
-  showMessage(boughtAmount + " mama satın alındı! Mama stoğun arttı.");
-
-  if (sourceEl) {
-    spawnFloatingFx(sourceEl, "+" + boughtAmount + " 🐟 Mama!", "fx-food");
-  }
-}
-
-// Doğrudan mama satın alma yardımcı fonksiyonu (uyumluluk için korunur).
-function buyFood(quantity) {
-  const amount = Number.isFinite(quantity) && quantity > 0 ? Math.floor(quantity) : 1;
-  const totalCost = FOOD_PRICE * amount;
-  if (gameState.money < totalCost) {
-    showMessage("Yetersiz para!");
-    return;
-  }
-  gameState.money -= totalCost;
-  gameState.food += amount;
-  saveState();
-  updateUI();
-  showMessage(amount + " mama satın alındı.");
-}
-
-// Geçici besleme bildirimi gizler.
-function hideFeedFeedback() {
-  if (feedFeedbackTimerId !== null) {
-    clearTimeout(feedFeedbackTimerId);
-    feedFeedbackTimerId = null;
-  }
-
-  const feedbackEl = document.getElementById("feed-feedback");
-  if (feedbackEl) {
-    feedbackEl.textContent = "";
-    feedbackEl.hidden = true;
-  }
-}
-
-// Sokak ekranında kısa, neşeli besleme bildirimi gösterir.
-function showFeedFeedback(text) {
-  const feedbackEl = document.getElementById("feed-feedback");
-  if (!feedbackEl) {
-    return;
-  }
-
-  if (feedFeedbackTimerId !== null) {
-    clearTimeout(feedFeedbackTimerId);
-  }
-
-  feedbackEl.textContent = text;
-  feedbackEl.hidden = false;
-
-  feedFeedbackTimerId = setTimeout(function () {
-    hideFeedFeedback();
-  }, FEED_FEEDBACK_DURATION_MS);
-}
-
-// Gün/Zaman döngüsü rozetini ve sahne atmosferini günceller.
-function updateDayTimeDisplay() {
-  const phaseIndex = clampNumber(
-    Number.isFinite(gameState.timeIndex) ? gameState.timeIndex : 0,
-    0,
-    TIME_PHASES.length - 1
-  );
-  const phase = TIME_PHASES[phaseIndex];
-  const day = Number.isFinite(gameState.day) && gameState.day >= 1 ? gameState.day : 1;
-
-  const timeIconEl = document.getElementById("time-icon");
-  const timeLabelEl = document.getElementById("time-label");
-  const viewportEl = document.getElementById("game-viewport");
-
-  if (timeIconEl) {
-    timeIconEl.textContent = phase.icon;
-  }
-  if (timeLabelEl) {
-    timeLabelEl.textContent = "Gün " + day + " · " + phase.label;
-  }
-  if (viewportEl) {
-    for (let i = 0; i < TIME_PHASES.length; i += 1) {
-      viewportEl.classList.remove("time-" + TIME_PHASES[i].id);
-    }
-    viewportEl.classList.add("time-" + phase.id);
-  }
-}
-
-// Gün/Zaman döngüsünü bir sonraki aşamaya ilerletir.
-function advanceTimeCycle() {
-  const currentIndex = Number.isFinite(gameState.timeIndex) ? gameState.timeIndex : 0;
-  const nextIndex = (currentIndex + 1) % TIME_PHASES.length;
-  gameState.timeIndex = nextIndex;
-  if (nextIndex === 0) {
-    gameState.day = (Number.isFinite(gameState.day) ? gameState.day : 1) + 1;
-  }
-  updateDayTimeDisplay();
-}
-
-// Üst HUD üzerindeki para, mama, sepet ve gün bilgilerini günceller.
-function updateHeaderInfo() {
-  const moneyEl = document.getElementById("money-value");
-  const foodEl = document.getElementById("food-value");
-  const cartEl = document.getElementById("cart-value");
-  const cartPill = document.getElementById("cart-pill");
-  const panelCartCount = document.getElementById("panel-cart-count");
-  const panelCartTotal = document.getElementById("panel-cart-total");
-  const workRewardEl = document.getElementById("work-reward-label");
-
-  if (moneyEl) {
-    moneyEl.textContent = String(gameState.money);
-  }
-  if (foodEl) {
-    foodEl.textContent = String(gameState.food);
-  }
-  if (cartEl) {
-    cartEl.textContent = String(gameState.cart);
-  }
-  if (cartPill) {
-    cartPill.hidden = gameState.cart <= 0;
-  }
-  if (panelCartCount) {
-    panelCartCount.textContent = String(gameState.cart);
-  }
-  if (panelCartTotal) {
-    panelCartTotal.textContent = String(gameState.cart * FOOD_PRICE);
-  }
-  if (workRewardEl) {
-    workRewardEl.textContent = String(WORK_REWARD);
-  }
-  updateDayTimeDisplay();
-}
-
-// Seçilen ana ekranı ("home", "market", "street") görünür yapar.
-function switchScreen(screenName) {
-  if (!VALID_SCREENS.includes(screenName)) {
-    return;
-  }
-
-  gameState.activeScreen = screenName;
-  toggleRegionMenu(false);
-
-  const screens = document.querySelectorAll(".screen");
-  for (let i = 0; i < screens.length; i += 1) {
-    const screen = screens[i];
-    const isMatch = screen.id === "screen-" + screenName;
-    screen.classList.toggle("active", isMatch);
-  }
-
-  const buttons = document.querySelectorAll(".nav-button");
-  for (let i = 0; i < buttons.length; i += 1) {
-    const button = buttons[i];
-    const isMatch = button.dataset.screen === screenName;
-    button.classList.toggle("active", isMatch);
-  }
-
-  if (screenName === "street") {
-    renderStreetScene();
-  } else if (screenName === "market") {
-    renderMarketScene();
-  }
-
-  saveState();
-}
-
-// Tüm arayüz bileşenlerini mevcut oyun durumuyla senkronize eder.
-function updateUI() {
-  updateHeaderInfo();
-  switchScreen(gameState.activeScreen);
-}
-
-// Evde çalışma masasından para kazandırır.
-function workAtHome() {
-  gameState.money += WORK_REWARD;
-  saveState();
-  updateHeaderInfo();
-  playSound("coin");
-  showMessage("Evde çalıştın! +" + WORK_REWARD + " ₺ kazandın.");
-
-  const deskHotspot = document.getElementById("work-desk-hotspot");
-  spawnFloatingFx(deskHotspot, "+" + WORK_REWARD + " ₺", "fx-coin");
-}
-
-// Kediye tıklayınca Hazal'ı yanına yürütür ve mama verir.
-function approachAndFeedCat(catId) {
-  const cat = findCatById(catId);
-  if (!cat) {
-    return;
-  }
-
-  if (cat.hazalApproach) {
-    moveHazalOnStreet(cat.hazalApproach.left, cat.hazalApproach.bottom, true);
-  }
-
-  setTimeout(function () {
-    feedCat(cat.id);
-  }, 240);
-}
-
-// Seçili kediye mama vererek açlığını azaltır ve mutlu görseline geçirir.
-function feedCat(catId) {
-  const cat = findCatById(catId);
-  if (!cat) {
-    return;
-  }
-
-  const catEl = document.querySelector('.street-cat[data-cat-id="' + cat.id + '"]');
-
-  if (gameState.food <= 0) {
-    playSound("warn");
-    triggerAnimation(catEl, "animate-nudge");
-    spawnFloatingFx(catEl, "Mama yok!", "fx-warn");
-    showMessage("Mama stoğun yok! Markete gidip mama almalısın.");
-    return;
-  }
-
-  const currentHunger = getCatHunger(cat.id);
-  if (currentHunger <= 0) {
-    playSound("warn");
-    triggerAnimation(catEl, "animate-nudge");
-    spawnFloatingFx(catEl, "Karnım tok!", "fx-warn");
-    showMessage(cat.name + " zaten tamamen tok.");
-    return;
-  }
-
-  gameState.food -= 1;
-  gameState.catsHunger[cat.id] = clampNumber(
-    currentHunger - FEED_HUNGER_REDUCTION,
-    0,
-    100
-  );
-  saveState();
-  updateHeaderInfo();
-
-  const streets = getStreetScenes();
-  const activeStreet = streets[gameState.activeStreetIndex];
-  if (activeStreet && activeStreet.catId === cat.id) {
-    renderActiveStreetCat(cat.id);
-  }
-  renderRegionMenu();
-
-  const updatedCatEl = document.querySelector('.street-cat[data-cat-id="' + cat.id + '"]');
-  playSound("purr");
-  triggerAnimation(updatedCatEl, "animate-happy");
-  spawnFloatingFx(updatedCatEl, "❤️ Mırıl mırıl!", "fx-heart");
-  showMessage(cat.name + " beslendi.");
-  showFeedFeedback(cat.name + " mamasını afiyetle yedi ve mutlu oldu!");
-}
-
-// Zamanla tüm kedilerin açlığını artırır ve gün/zaman döngüsünü ilerletir.
-function increaseHunger() {
-  const cats = getCatsList();
-  let hungerChanged = false;
-
-  for (let i = 0; i < cats.length; i += 1) {
-    const cat = cats[i];
-    const currentHunger = getCatHunger(cat.id);
-    if (currentHunger < 100) {
-      gameState.catsHunger[cat.id] = clampNumber(
-        currentHunger + HUNGER_INCREASE_STEP,
-        0,
-        100
-      );
-      hungerChanged = true;
-    }
-  }
-
-  hungerTickCount += 1;
-  let timeChanged = false;
-  if (hungerTickCount >= HUNGER_TICKS_PER_TIME_PHASE) {
-    hungerTickCount = 0;
-    advanceTimeCycle();
-    timeChanged = true;
-  }
-
-  if (!hungerChanged && !timeChanged) {
-    return;
-  }
-
-  saveState();
-
-  if (hungerChanged && gameState.activeScreen === "street") {
-    const streets = getStreetScenes();
-    const activeStreet = streets[gameState.activeStreetIndex];
-    if (activeStreet) {
-      renderActiveStreetCat(activeStreet.catId);
-    }
-    renderRegionMenu();
-  }
-}
-
-// Oyunu başlangıç değerlerine sıfırlar.
-function resetGame() {
-  hungerTickCount = 0;
-  gameState = createDefaultState();
-  hideFeedFeedback();
-  saveState();
-  updateUI();
-  showMessage("Oyun başlangıç durumuna sıfırlandı.");
-}
-
-// Ses efektlerini açıp kapatır.
-function toggleSound() {
-  soundEnabled = !soundEnabled;
-  const soundBtn = document.getElementById("sound-toggle-button");
-  if (soundBtn) {
-    soundBtn.textContent = soundEnabled ? "🔊" : "🔇";
-    soundBtn.classList.toggle("muted", !soundEnabled);
-  }
-  showMessage(soundEnabled ? "Ses efektleri açıldı." : "Ses efektleri kapatıldı.");
-}
-
-// Tüm tıklama ve görsel yükleme olaylarını bağlar.
-function bindEventListeners() {
-  const navButtons = document.querySelectorAll(".nav-button");
-  for (let i = 0; i < navButtons.length; i += 1) {
-    navButtons[i].addEventListener("click", function (event) {
-      switchScreen(event.currentTarget.dataset.screen);
-    });
-  }
-
-  const workDesk = document.getElementById("work-desk-hotspot");
-  if (workDesk) {
-    workDesk.addEventListener("click", workAtHome);
-  }
-
-  const homeDoor = document.getElementById("home-door-hotspot");
-  if (homeDoor) {
-    homeDoor.addEventListener("click", function () {
-      switchScreen("street");
-    });
-  }
-
-  const goStreetBtn = document.getElementById("btn-go-street");
-  if (goStreetBtn) {
-    goStreetBtn.addEventListener("click", function () {
-      switchScreen("street");
-    });
-  }
-
-  const goMarketBtn = document.getElementById("btn-go-market");
-  if (goMarketBtn) {
-    goMarketBtn.addEventListener("click", function () {
-      navigateMarket("exterior");
-      switchScreen("market");
-    });
-  }
-
-  const streetPrevBtn = document.getElementById("btn-street-prev");
-  const streetArrowPrev = document.getElementById("street-arrow-prev");
-  if (streetPrevBtn) {
-    streetPrevBtn.addEventListener("click", function () { stepStreet(-1); });
-  }
-  if (streetArrowPrev) {
-    streetArrowPrev.addEventListener("click", function () { stepStreet(-1); });
-  }
-
-  const streetNextBtn = document.getElementById("btn-street-next");
-  const streetArrowNext = document.getElementById("street-arrow-next");
-  if (streetNextBtn) {
-    streetNextBtn.addEventListener("click", function () { stepStreet(1); });
-  }
-  if (streetArrowNext) {
-    streetArrowNext.addEventListener("click", function () { stepStreet(1); });
-  }
-
-  const regionBtn = document.getElementById("btn-street-regions");
-  if (regionBtn) {
-    regionBtn.addEventListener("click", function (event) {
-      event.stopPropagation();
-      toggleRegionMenu();
-    });
-  }
-
-  const regionMenu = document.getElementById("region-menu");
-  if (regionMenu) {
-    regionMenu.addEventListener("click", function (event) {
-      const opt = event.target.closest(".region-option");
-      if (!opt) {
-        return;
-      }
-      selectStreetByIndex(Number.parseInt(opt.dataset.streetIndex || "0", 10));
-    });
-  }
-
-  document.addEventListener("click", function (event) {
-    const menu = document.getElementById("region-menu");
-    const btn = document.getElementById("btn-street-regions");
-    if (menu && !menu.hidden && btn && !menu.contains(event.target) && !btn.contains(event.target)) {
-      toggleRegionMenu(false);
+    const bob = s.walking ? -Math.abs(Math.sin(t / (sad ? 230 : 140))) * (sad ? 2 : 4) : 0;
+    $('cat-' + c.id).setAttribute('transform', `translate(${s.x},${GY + bob})`);
+    $('cf-' + c.id).setAttribute('transform', `scale(${s.dir * FACE},1)`);
+    if (s.mood !== sad){ s.mood = sad; $('cb-' + c.id).innerHTML = catArt(c, sad); $('ct-' + c.id).textContent = sad ? '🐟?' : '♥'; }
+    if (sad && !found.has(c.id) && Math.abs(s.x - px) < 70){
+      found.add(c.id); say(c.name + "'i buldun! " + (S.food >= c.cost ? "E'ye basıp mamayı ver." : 'Ama mamaların yok, markete git.'));
     }
   });
 
-  const catLayer = document.getElementById("street-cat-layer");
-  if (catLayer) {
-    catLayer.addEventListener("click", function (event) {
-      const catBtn = event.target.closest(".street-cat");
-      if (!catBtn) {
-        return;
-      }
-      approachAndFeedCat(catBtn.dataset.catId);
-    });
-  }
-
-  const marketPrevBtn = document.getElementById("btn-market-prev");
-  if (marketPrevBtn) {
-    marketPrevBtn.addEventListener("click", function () {
-      const node = findMarketScene(gameState.activeMarketNode);
-      if (node && node.prevNode) {
-        navigateMarket(node.prevNode);
-      }
-    });
-  }
-
-  const marketNextBtn = document.getElementById("btn-market-next");
-  if (marketNextBtn) {
-    marketNextBtn.addEventListener("click", function () {
-      const node = findMarketScene(gameState.activeMarketNode);
-      if (node && node.nextNode) {
-        navigateMarket(node.nextNode);
-      }
-    });
-  }
-
-  const clearCartBtn = document.getElementById("btn-clear-cart");
-  if (clearCartBtn) {
-    clearCartBtn.addEventListener("click", clearCart);
-  }
-
-  const soundButton = document.getElementById("sound-toggle-button");
-  if (soundButton) {
-    soundButton.addEventListener("click", toggleSound);
-  }
-
-  const resetButton = document.getElementById("reset-button");
-  if (resetButton) {
-    resetButton.addEventListener("click", resetGame);
-  }
-
-  const images = document.querySelectorAll(".image-content");
-  for (let i = 0; i < images.length; i += 1) {
-    bindImageState(images[i]);
-  }
+  cam = Math.max(0, Math.min(W - 600, px - 300));
+  $('world').setAttribute('transform', `translate(${-cam},0)`);
+  $('far').setAttribute('transform', `translate(${-cam * 0.5},0)`);
+  const o = nearest();
+  $('prompt').innerHTML = o ? `<g transform="translate(${o.x},${o.y + Math.sin(t / 200) * 3})"><rect x="-14" y="-14" width="28" height="28" rx="7" fill="#f2b84b"/><text y="7" text-anchor="middle" font-size="20" font-weight="600" fill="#1c2542" font-family="Fredoka,sans-serif">E</text></g>` : '';
+  setText('hint', o ? 'E: ' + o.label : '');
+  setText('quest', objective());
+  while (fx.length && t - fx[0].t0 > 1200) fx.shift();
+  $('fx').innerHTML = fx.map(f => `<text x="${f.x}" y="${f.y - (t - f.t0) / 20}" text-anchor="middle" font-size="22" font-weight="600" fill="#f2b84b" opacity="${1 - (t - f.t0) / 1200}" font-family="Fredoka,sans-serif">${f.txt}</text>`).join('');
+  requestAnimationFrame(frame);
 }
 
-// Periyodik açlık ve zaman döngüsü zamanlayıcısını başlatır.
-function startHungerTimer() {
-  if (hungerTimerId !== null) {
-    clearInterval(hungerTimerId);
-  }
-  hungerTimerId = setInterval(increaseHunger, HUNGER_TIMER_MS);
-}
+// 8) GİRDİ: klavye ve ekran tuşları
+const keyOf = e => e.key.length === 1 ? e.key.toLowerCase() : e.key;
+addEventListener('keydown', e => {
+  const k = keyOf(e);
+  if (['ArrowLeft', 'ArrowRight', ' '].includes(e.key)) e.preventDefault();
+  if (k === 'e' || k === ' ') return e.repeat ? 0 : act();
+  keys.add(k);
+});
+addEventListener('keyup', e => keys.delete(keyOf(e)));
+document.querySelectorAll('#pad button').forEach(b => {
+  const k = b.dataset.k;
+  b.addEventListener('pointerdown', () => k === 'act' ? act() : keys.add(k));
+  ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => b.addEventListener(ev, () => keys.delete(k)));
+});
+$('reset').addEventListener('click', e => { reset(); e.currentTarget.blur(); });
 
-// Oyunu başlatır: kayıtlı veriyi yükler, sahneleri bağlar ve zamanlayıcıyı çalıştırır.
-function initGame() {
-  gameState = loadState();
-  bindEventListeners();
-  updateUI();
-  startHungerTimer();
-}
-
-document.addEventListener("DOMContentLoaded", initGame);
+$('stage').innerHTML = `<defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1c2542"/><stop offset="1" stop-color="#e58a4b"/></linearGradient></defs>
+  <rect width="600" height="300" fill="url(#sky)"/><circle cx="520" cy="50" r="22" fill="#f6e7b0"/>
+  <g id="far">${farArt()}</g>
+  <g id="world">${worldArt()}<g id="bt"></g>
+    ${CATS.map(c => `<g id="cat-${c.id}"><g id="cf-${c.id}"><g id="cb-${c.id}"></g></g><text id="ct-${c.id}" y="-100" x="24" font-size="18"></text></g>`).join('')}
+    ${HUM}<g id="fx"></g><g id="prompt"></g></g>`;
+hud(); renderBottles();
+say("Hazal'ın cebinde para da mama da yok. Yürü (← →), yerdeki şişeyi görünce E'ye bas.");
+requestAnimationFrame(frame);
