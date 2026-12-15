@@ -68,4 +68,9 @@ kbd{display:inline-block;min-width:30px;padding:3px 7px;margin:0 2px;font:600 1r
   .quest{margin:0 10px 10px;box-shadow:none;background:var(--paper2)}
   .stage-wrap{background:var(--paper)}
 }
+/* Yeniden çıkan şişe: yerden büyüyerek belirir, üstünde bir parıltı yanıp söner */
+.newbottle{transform-box:fill-box;transform-origin:50% 100%;animation:grow .6s cubic-bezier(.3,1.6,.5,1)}
+.spark{transform-box:fill-box;transform-origin:center;animation:spark 1s ease-out forwards}
+@keyframes grow{from{transform:scale(0)}to{transform:scale(1)}}
+@keyframes spark{0%{transform:scale(0) rotate(0);opacity:1}60%{transform:scale(1.4) rotate(45deg);opacity:1}100%{transform:scale(0) rotate(90deg);opacity:0}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}

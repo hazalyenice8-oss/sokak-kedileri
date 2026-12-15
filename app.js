@@ -1,7 +1,7 @@
 // Sokak Kedileri v5: AI ile ürettiğim sahneler arasında yürüdüğün kedi besleme simülatörü.
 const $ = id => document.getElementById(id);
 const KEY = 'sokak-kedileri-v6', VW = 640, VH = 360;
-const PLACES = 'assets/places/', HAZAL = 'assets/hazal/hazal.png';
+const PLACES = 'assets/places/';
 
 // 1) SAHNELER: img = assets/places/ içindeki dosya adı, gy = Hazal'ın ayaklarının bastığı yükseklik,
 // sc = karakter boyu çarpanı, L/R = sola/sağa yürüyünce gidilecek sahne
@@ -38,7 +38,7 @@ function load(){
 }
 function save(){ try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} }
 let S = load();
-const RESPAWN = 90000;   // toplanan şişe 90 saniye sonra yeniden çıkar, para hiç tükenmez
+const RESPAWN = 30000;   // toplanan şişe 30 saniye sonra aynı yerde yeniden çıkar, oyunda kaldıkça şişe hiç bitmez
 const isPicked = k => S.picked[k] && Date.now() - S.picked[k] < RESPAWN;
 let scr = 'ev', px = 250, dir = 1, lock = 0, fading = false, anim = null;
 const keys = new Set(), found = new Set(), fx = [];
@@ -80,13 +80,24 @@ function act(){
   dir = o.x >= px ? 1 : -1; o.run();
 }
 const doAnim = (ms, rot, dy, sy = 0) => { anim = {t0:performance.now(), dur:ms, rot, dy, sy}; lock = anim.t0 + ms; };   // Hazal eğilir, zıplar
+// Eğilip uzanma: Hazal hedefin yanına geçer, dizlerini kırıp eğilir, koluyla uzanır.
+// bottle: true ise şişeyi alır (onGrab), kaldırıp belindeki çuvala atar (onDrop).
+function reach(x, ms, bottle, onGrab, onDrop){
+  const side = x >= px ? 1 : -1;
+  dir = -side;                                 // kolu (resmin sol tarafı) hedefe dönük olsun
+  reachA = {t0:performance.now(), dur:ms, bottle, onGrab, onDrop, grabbed:false, dropped:false,
+    px0:px, pxT:Math.max(24, Math.min(VW - 24, x - side * (bottle ? 20 : 34)))};
+  lock = reachA.t0 + ms;
+}
+let reachA = null;
 function go(to, x, text){
   fading = true; $('stage').style.opacity = 0;
   setTimeout(() => { scr = to; px = x; renderScr(); $('stage').style.opacity = 1; fading = false; if (text) say(text); }, 220);
 }
 function pick(key, x){
-  S.picked[key] = Date.now(); S.money += 5; doAnim(450, 16, 0, -0.12);
-  pop('+5 ₺', x, gy() - 60); say('Şişeyi çantana attın: +5 ₺.'); save(); hud(); renderBottles();
+  reach(x, 1300, true,
+    () => { S.picked[key] = Date.now(); save(); renderBottles(); sfx(660, 0.06); },                       // şişe elde
+    () => { S.money += 5; pop('+5 ₺', px, gy() - 140); say('Şişeyi çuvala attın: +5 ₺.'); save(); hud(); sfx(880, 0.09); });   // çuvalda
 }
 function shelf(){
   S.basket += 1; doAnim(600, 6, -10); pop('+1 mama', px, gy() - 150);
@@ -102,10 +113,18 @@ function pay(){
 function feed(s){
   const c = s.c;
   if (S.food < c.cost) return say(c.name + ' için ' + c.cost + ' porsiyon lazım. Markete git.');
-  doAnim(800, 10, -6); S.food -= c.cost; S.hunger[c.id] = Math.max(0, S.hunger[c.id] - 60); found.delete(c.id);
-  pop('♥', s.x, gy() - 120); say(c.name + ' karnını doyurdu ve mırlıyor.'); save(); hud();
+  S.food -= c.cost; S.hunger[c.id] = Math.max(0, S.hunger[c.id] - 60); found.delete(c.id); save(); hud();
+  reach(s.x, 1100, false, () => { pop('♥', s.x, gy() - 120); say(c.name + ' karnını doyurdu ve mırlıyor.'); });   // mamayı yere koyar
 }
-function pet(s){ doAnim(900, 10, -4); pop('♥', s.x, gy() - 120); say(s.c.name + ' seni sevdi.'); }
+function pet(s){ reach(s.x, 1100, false, () => { pop('♥', s.x, gy() - 120); say(s.c.name + ' seni sevdi.'); }); }   // eğilip başını okşar
+// Küçük ses efekti (tarayıcı izin verirse)
+let AC = null;
+function sfx(f, d){
+  try { AC = AC || new AudioContext(); const o = AC.createOscillator(), g = AC.createGain(), n = AC.currentTime;
+    o.type = 'triangle'; o.frequency.setValueAtTime(f, n); o.frequency.exponentialRampToValueAtTime(f * 1.5, n + d);
+    g.gain.setValueAtTime(0.08, n); g.gain.exponentialRampToValueAtTime(0.001, n + d + 0.08);
+    o.connect(g).connect(AC.destination); o.start(n); o.stop(n + d + 0.1); } catch {}
+}
 function reset(){
   S = fresh(); found.clear(); scr = 'ev'; px = 250; save(); hud(); renderScr();
   say("Oyun sıfırlandı. Hazal'ın cebinde para da mama da yok.");
@@ -137,8 +156,26 @@ setInterval(() => { CATS.forEach(c => { S.hunger[c.id] = Math.min(100, S.hunger[
 // 7) ÇİZİM
 const FONT = 'font-family="Fredoka,sans-serif"';
 const SHADOW = (rx, ry = 5) => `<ellipse rx="${rx}" ry="${ry}" fill="#1a0f08" opacity=".4" filter="url(#soft)"/>`;
+// Hazal 4 parçadan oluşur: iki bacak, gövde ve kol. Koordinatlar 466x1410'luk karakter resmine göre.
+const HZ = 'assets/hazal/';
+const BOTTLE_SHAPE = `<path d="M-5 -3h10v-14a4 4 0 0 0-3-4v-6h-4v6a4 4 0 0 0-3 4z" fill="#4f9a6a" fill-opacity=".85"/>
+  <rect x="-2.5" y="-29" width="5" height="3" rx="1" fill="#2f6b45"/><rect x="-3" y="-16" width="1.8" height="10" rx=".9" fill="#fff" opacity=".7"/>`;
+// Belde asılı çuval (çuval bezi rengi, ip ile kemere bağlı)
+const SACK = `<path d="M74 640 C10 720 -70 860 -98 1006" stroke="#6b4626" stroke-width="11" fill="none" stroke-linecap="round"/>
+  <g id="hz-sack"><g transform="translate(-100,1016) scale(1.35)">
+    <path d="M-62 46 C-82 100 -76 175 -48 200 C-14 216 32 216 60 200 C84 174 82 100 62 46 C40 30 -42 30 -62 46Z" fill="#c9a26b" stroke="#5a3d22" stroke-width="6" stroke-linejoin="round"/>
+    <path d="M-40 70 l14 8 M-10 110 l16 6 M24 80 l12 10 M-30 150 l18 4 M20 150 l14 8 M-50 115 l10 8" stroke="#8a6a3e" stroke-width="5" opacity=".5"/>
+    <path d="M-38 46 C-34 18 -28 4 -22 -6 L22 -6 C28 4 34 18 40 46 Z" fill="#b48c55" stroke="#5a3d22" stroke-width="6" stroke-linejoin="round"/>
+    <ellipse cx="0" cy="-6" rx="24" ry="8" fill="#3d2a17"/>
+    <path d="M-30 22 Q0 34 32 22" stroke="#7a5230" stroke-width="9" fill="none" stroke-linecap="round"/></g></g>`;
 const HUM = `<g id="hum">${SHADOW(20, 4)}<g id="hf">
-  <svg x="-21.5" y="-125" width="43" height="125" viewBox="1136 80 466 1410"><image href="${HAZAL}" width="2720" height="1530"/></svg></g></g>`;
+  <svg x="-21.5" y="-125" width="43" height="125" viewBox="0 0 466 1410" overflow="visible">
+    <g id="hz-legs"><g id="hz-ll"><image href="${HZ}hazal-leg-l.png" width="466" height="1410"/></g>
+      <g id="hz-lr"><image href="${HZ}hazal-leg-r.png" width="466" height="1410"/></g></g>
+    <g id="hz-up"><g id="hz-drop" opacity="0">${BOTTLE_SHAPE}</g>${SACK}<image href="${HZ}hazal-body.png" width="466" height="1410"/>
+      <g id="hz-arm"><image href="${HZ}hazal-arm.png" width="466" height="1410"/>
+        <g id="hz-held" opacity="0"><g transform="translate(40,1030) scale(10)">${BOTTLE_SHAPE}</g></g></g></g>
+  </svg></g></g>`;
 // Kedinin başının üstündeki işaretler: aç kedi için balık balonu, tok kedi için kalp
 const ICON_HUNGRY = `<g><path d="M-15 -13h30a5 5 0 0 1 5 5v10a5 5 0 0 1-5 5H4l-4 6-4-6h-11a5 5 0 0 1-5-5v-10a5 5 0 0 1 5-5z" fill="#f4e7cf" stroke="#3a2618" stroke-width="1.2"/>
   <path d="M-9 -3c4-5 11-5 14 0c-3 5-10 5-14 0zM5 -3l6-4v8z" fill="#1d4e9e"/><circle cx="-5" cy="-4" r="1" fill="#fff"/></g>`;
@@ -155,12 +192,14 @@ function renderScr(){
     <g id="ct-${id}"></g></g>`; }).join('');
   promptKey = undefined; renderBottles(); drawBubble();
 }
+let shownBottles = new Set(), bottleScr = null;
 function renderBottles(){
-  $('bt').innerHTML = (BOTTLES[scr] || []).map(x => isPicked(scr + ':' + x) ? '' :
-    `<g transform="translate(${x},${gy()})">${SHADOW(8, 2.5)}
-      <path d="M-5 -3h10v-14a4 4 0 0 0-3-4v-6h-4v6a4 4 0 0 0-3 4z" fill="#4f9a6a" fill-opacity=".78"/>
-      <rect x="-2.5" y="-29" width="5" height="3" rx="1" fill="#2f6b45"/>
-      <rect x="-3" y="-16" width="1.8" height="10" rx=".9" fill="#fff" opacity=".7"/></g>`).join('');
+  const list = (BOTTLES[scr] || []).filter(x => !isPicked(scr + ':' + x)), keys = list.join(',');
+  if (bottleScr === scr && keys === [...shownBottles].join(',')) return;      // değişiklik yoksa yeniden çizme
+  const fresh = bottleScr === scr ? list.filter(x => !shownBottles.has(x)) : [];   // yeni çıkan şişeler parlayarak belirir
+  $('bt').innerHTML = list.map(x => `<g transform="translate(${x},${gy()})">${SHADOW(8, 2.5)}<g class="${fresh.includes(x) ? 'newbottle' : ''}">${BOTTLE_SHAPE}</g>
+    ${fresh.includes(x) ? '<path class="spark" d="M0 -44l3 7 7 3-7 3-3 7-3-7-7-3 7-3z" fill="#fff6c8"/>' : ''}</g>`).join('');
+  shownBottles = new Set(list); bottleScr = scr;
 }
 function setCatLook(s, sad){
   const c = s.c, name = (sad ? c.img.sad : c.img.happy).split('/').pop().replace('.png', '');
@@ -220,8 +259,38 @@ function frame(t){
   }
   let rot = moving ? Math.sin(t / 110) * 3 : 0, dy = moving ? -Math.abs(Math.sin(t / 110)) * 3 : 0, sy = 1;
   if (anim){ const p = (t - anim.t0) / anim.dur; if (p >= 1) anim = null; else { const k = Math.sin(Math.PI * p); rot += anim.rot * k * dir; dy += anim.dy * k; sy += anim.sy * k; } }
+  // Duruş: yürürken bacaklar ve kol sallanır; uzanırken dizler kırılır, gövde eğilir, kol aşağı iner
+  const sw = Math.sin(t / 110);
+  let leg = moving ? sw * 10 : 0, arm = moving ? -sw * 8 : 0, bend = 0, crouch = 0, held = 0, drop = -1, bump = 0;
+  if (reachA){
+    const R = reachA, p = Math.min(1, (t - R.t0) / R.dur), e = x => x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x);
+    px = R.px0 + (R.pxT - R.px0) * e(p / 0.3);                         // hedefin yanına bir adım
+    if (R.bottle){
+      const r = p < .35 ? e(p / .35) : p < .45 ? 1 : 1 - e((p - .45) / .27);   // aşağı in, şişeyi al, doğrul
+      bend = -22 * r; crouch = 120 * r;
+      arm = p < .45 ? 24 * r : p < .86 ? 24 * r + 13 * (1 - r) : 13 * (1 - e((p - .86) / .14));
+      if (R.grabbed && p < .72) held = 1;
+      if (p >= .72 && p < .86) drop = e((p - .72) / .12);               // şişe çuvala düşer
+      if (p >= .84) bump = Math.sin(Math.PI * Math.min(1, (p - .84) / .16));
+      if (!R.dropped && p >= .84){ R.dropped = true; R.onDrop && R.onDrop(); }
+    } else {
+      const r = p < .4 ? e(p / .4) : p < .65 ? 1 : 1 - e((p - .65) / .35);
+      bend = -18 * r; crouch = 90 * r; arm = 26 * r;
+    }
+    if (!R.grabbed && p >= .4){ R.grabbed = true; R.onGrab && R.onGrab(); }
+    if (p >= 1) reachA = null;
+  }
   $('hum').setAttribute('transform', `translate(${px},${sc.gy})`);
   $('hf').setAttribute('transform', `translate(0,${dy}) rotate(${rot}) scale(${dir * sc.sc},${sc.sc * sy})`);
+  $('hz-legs').setAttribute('transform', `translate(0,1410) scale(1,${(620 - crouch) / 620}) translate(0,-1410)`);
+  $('hz-ll').setAttribute('transform', `rotate(${leg},150,790)`);
+  $('hz-lr').setAttribute('transform', `rotate(${-leg},300,790)`);
+  $('hz-up').setAttribute('transform', `translate(0,${crouch}) rotate(${bend},230,790)`);
+  $('hz-arm').setAttribute('transform', `rotate(${arm},85,335)`);
+  $('hz-held').setAttribute('opacity', held);
+  $('hz-drop').setAttribute('opacity', drop < 0 ? 0 : 1);
+  if (drop >= 0) $('hz-drop').setAttribute('transform', `rotate(13,85,335) translate(40,${1030 + drop * 230}) scale(10)`);
+  $('hz-sack').setAttribute('transform', `translate(-100,1010) scale(${1 + bump * .1},${1 - bump * .06}) translate(100,-1010)`);
 
   CS.filter(s => s.c.scr === scr).forEach(s => {          // kediler yürür, durur, oturur
     const c = s.c, sad = isSad(c);
@@ -244,7 +313,7 @@ function frame(t){
     }
   });
 
-  const o = introOpen() ? null : nearest();
+  const o = introOpen() || reachA ? null : nearest();
   drawPrompt(o);
   if (o) $('pk').setAttribute('transform', `translate(${o.x},${o.y + Math.sin(t / 200) * 3})`);
 
@@ -298,6 +367,7 @@ addEventListener('resize', () => { promptKey = undefined; drawBubble(); });
 $('stage').innerHTML = '<defs><filter id="soft" x="-50%" y="-200%" width="200%" height="500%"><feGaussianBlur stdDeviation="3"/></filter></defs>'
   + '<g id="bg"></g><g id="bt"></g><g id="cats"></g>' + HUM + '<g id="fx"></g><g id="prompt"></g><g id="bubble"></g>';
 Object.values(SCREENS).forEach(s => { new Image().src = PLACES + s.img + '.jpg'; });   // görselleri önceden yükle
+CATS.forEach(c => { new Image().src = c.img.sad; new Image().src = c.img.happy; });
 hud(); renderScr();
 try { if (!localStorage.getItem('sokak-kedileri-intro')) showIntro(true); } catch { showIntro(true); }
 say("Hazal'ın cebinde para da mama da yok. Kapıya yürü (→) ve E'ye bas, sokaktaki şişeleri topla.");
