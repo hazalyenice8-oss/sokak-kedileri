@@ -6,21 +6,46 @@
 <title>Sokak Kedileri</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <main class="game">
-  <header>
-    <h1>Sokak Kedileri</h1>
-    <div class="stats"><span>Para <b id="money">0</b> ₺</span><span>Sepet <b id="basket">0</b></span><span>Mama <b id="food">0</b></span></div>
+  <header class="top">
+    <h1 class="sign"><span>Sokak Kedileri</span></h1>
+    <div class="menu">
+      <button id="menuBtn" class="ghost" aria-haspopup="true" aria-expanded="false" aria-label="Menü">⋯</button>
+      <div id="menu" hidden>
+        <button id="help">Nasıl oynanır?</button>
+        <button id="reset">Oyunu sıfırla</button>
+      </div>
+    </div>
   </header>
-  <p id="quest"></p>
-  <svg id="stage" viewBox="0 0 640 360" role="img" aria-label="Oyun sahnesi"></svg>
-  <p id="hint"></p>
-  <div id="pad"><button data-k="ArrowLeft" aria-label="Sola">◀</button><button data-k="ArrowRight" aria-label="Sağa">▶</button><button data-k="act">E</button></div>
-  <p id="msg" aria-live="polite"></p>
-  <footer><span>← → yürü · E etkileşim</span><button id="reset" class="ghost">Oyunu sıfırla</button></footer>
+
+  <div class="stage-wrap">
+    <div class="hud">
+      <div id="loc" class="plate">Ev</div>
+      <div class="stats">
+        <span title="Para"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8" fill="#f2b84b"/><circle cx="10" cy="10" r="5.5" fill="none" stroke="#b5832a" stroke-width="1.4"/></svg>Para <b id="money">0</b> ₺</span>
+        <span title="Sepette, henüz ödenmedi"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 7h14l-1.6 9H4.6z" fill="#c8603a"/><path d="M6 7l3-4M14 7l-3-4" stroke="#7a3a22" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg>Sepette <small>(ödenmedi)</small> <b id="basket">0</b></span>
+        <span title="Elindeki mama"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 10h16a8 6 0 0 1-16 0z" fill="#5a7d3a"/><ellipse cx="10" cy="10" rx="7" ry="2" fill="#a8773f"/></svg>Mama <b id="food">0</b></span>
+      </div>
+    </div>
+    <div class="quest"><span class="tag">Görev</span><span id="quest"></span></div>
+    <svg id="stage" viewBox="0 0 640 360" role="img" aria-label="Oyun sahnesi"></svg>
+    <div id="intro" class="intro" hidden>
+      <div class="card">
+        <h2>Nasıl oynanır?</h2>
+        <p class="keys only-fine"><kbd>←</kbd><kbd>→</kbd> yürü <kbd>E</kbd> etkileşim</p>
+        <p class="keys only-coarse"><kbd>◀</kbd><kbd>▶</kbd> yürü <kbd>E</kbd> etkileşim</p>
+        <p>Yerdeki şişeleri topla, parayla markette mama al ve aç sokak kedilerini doyur.</p>
+        <button id="introOk">Başla</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="pad"><button data-k="ArrowLeft" aria-label="Sola">◀</button><button data-k="ArrowRight" aria-label="Sağa">▶</button><button data-k="act" aria-label="Etkileşim">E</button></div>
+  <p id="msg" class="sr-only" aria-live="polite"></p>
 </main>
 <script src="app.js"></script>
 </body>

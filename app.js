@@ -31,15 +31,29 @@ const CATS = [
 ];
 
 // 3) DURUM: Hazal'ın başta parası da mamasi da yok
-const fresh = () => ({money:0, food:0, basket:0, picked:[], hunger:Object.fromEntries(CATS.map(c => [c.id, c.start]))});
-function load(){ try { return Object.assign(fresh(), JSON.parse(localStorage.getItem(KEY))); } catch { return fresh(); } }
+const fresh = () => ({money:0, food:0, basket:0, picked:{}, hunger:Object.fromEntries(CATS.map(c => [c.id, c.start]))});
+function load(){
+  try { const s = Object.assign(fresh(), JSON.parse(localStorage.getItem(KEY))); if (Array.isArray(s.picked)) s.picked = {}; return s; }
+  catch { return fresh(); }
+}
 function save(){ try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} }
-let S = load(), picked = new Set(S.picked);
+let S = load();
+const RESPAWN = 90000;   // toplanan şişe 90 saniye sonra yeniden çıkar, para hiç tükenmez
+const isPicked = k => S.picked[k] && Date.now() - S.picked[k] < RESPAWN;
 let scr = 'ev', px = 250, dir = 1, lock = 0, fading = false, anim = null;
 const keys = new Set(), found = new Set(), fx = [];
-const CS = CATS.map(c => ({c, x:150 + Math.random() * 350, dir:1, tx:300, wait:1, walking:false, mood:null}));   // kedilerin anlık durumu
+const CS = CATS.map(c => ({c, x:150 + Math.random() * 350, dir:1, tx:300, wait:1, walking:false, mood:null, h:60}));   // kedilerin anlık durumu
+// Kedi görsellerinde kedinin kapladığı alan (2720x1530 resim içinde x, y, genişlik, yükseklik). Böylece ayakları yere basar.
+const CROP = {
+  'black-cat-happy':[897,233,870,1097], 'black-cat-hungry':[894,280,865,1048],
+  'calico-cat-happy':[746,143,1248,1262], 'calico-cat-hungry':[672,347,1372,888],
+  'tabby-cat-happy':[986,199,812,1117], 'tabby-cat-hungry':[938,269,855,1048],
+  'white-cat-happy':[918,159,1100,1208], 'white-cat-hungry':[939,207,951,1190]
+};
+const CAT_K = 0.06;   // kedi boyu çarpanı (Hazal'ın boyunun yarısından biraz fazlası)
 const isSad = c => S.hunger[c.id] >= 50;   // açlık 50 ve üstü: kedi aç ve üzgün
-const say = t => { $('msg').textContent = t; };
+let bubble = null;   // Hazal'ın üstündeki konuşma balonu
+const say = t => { $('msg').textContent = t; bubble = {t, t0:performance.now()}; drawBubble(); };
 const setText = (id, t) => { const e = $(id); if (e.textContent !== t) e.textContent = t; };
 const hud = () => { $('money').textContent = S.money; $('food').textContent = S.food; $('basket').textContent = S.basket; };
 const pop = (txt, x, y) => fx.push({txt, x, y, t0: performance.now()});
@@ -48,7 +62,7 @@ const gy = () => SCREENS[scr].gy;
 // 4) EYLEMLER: E tuşuna basınca en yakındaki şey çalışır
 function targets(){
   const g = gy(), t = [];
-  (BOTTLES[scr] || []).forEach(x => { if (!picked.has(scr + ':' + x)) t.push({x, y:g - 40, label:'Şişeyi al (+5 ₺)', run:() => pick(scr + ':' + x, x)}); });
+  (BOTTLES[scr] || []).forEach(x => { if (!isPicked(scr + ':' + x)) t.push({x, y:g - 40, label:'Şişeyi al (+5 ₺)', run:() => pick(scr + ':' + x, x)}); });
   if (scr === 'ev') t.push({x:575, y:g - 130, label:'Kapıdan çık', run:() => go('s0', 230, 'İstanbul sokağındasın.')});
   if (scr === 's0') t.push({x:179, y:g - 140, label:'Eve gir', run:() => go('ev', 520, 'Evdesin.')});
   if (scr === 's2') t.push({x:271, y:g - 130, label:'Markete gir', run:() => go('m0', 210, 'Markete girdin. Mama rafına doğru yürü (→).')});
@@ -71,7 +85,7 @@ function go(to, x, text){
   setTimeout(() => { scr = to; px = x; renderScr(); $('stage').style.opacity = 1; fading = false; if (text) say(text); }, 220);
 }
 function pick(key, x){
-  picked.add(key); S.picked = [...picked]; S.money += 5; doAnim(450, 16, 0, -0.12);
+  S.picked[key] = Date.now(); S.money += 5; doAnim(450, 16, 0, -0.12);
   pop('+5 ₺', x, gy() - 60); say('Şişeyi çantana attın: +5 ₺.'); save(); hud(); renderBottles();
 }
 function shelf(){
@@ -93,7 +107,7 @@ function feed(s){
 }
 function pet(s){ doAnim(900, 10, -4); pop('♥', s.x, gy() - 120); say(s.c.name + ' seni sevdi.'); }
 function reset(){
-  S = fresh(); picked = new Set(); found.clear(); scr = 'ev'; px = 250; save(); hud(); renderScr();
+  S = fresh(); found.clear(); scr = 'ev'; px = 250; save(); hud(); renderScr();
   say("Oyun sıfırlandı. Hazal'ın cebinde para da mama da yok.");
 }
 
@@ -118,25 +132,79 @@ function objective(){
 }
 
 // 6) ZAMAN: her 3 saniyede kediler biraz acıkır
-setInterval(() => { CATS.forEach(c => { S.hunger[c.id] = Math.min(100, S.hunger[c.id] + c.rate); }); save(); }, 3000);
+setInterval(() => { CATS.forEach(c => { S.hunger[c.id] = Math.min(100, S.hunger[c.id] + c.rate); }); save(); renderBottles(); }, 3000);
 
 // 7) ÇİZİM
-const HUM = `<g id="hum"><ellipse rx="22" ry="5" fill="#000" opacity=".25"/><g id="hf">
+const FONT = 'font-family="Fredoka,sans-serif"';
+const SHADOW = (rx, ry = 5) => `<ellipse rx="${rx}" ry="${ry}" fill="#1a0f08" opacity=".4" filter="url(#soft)"/>`;
+const HUM = `<g id="hum">${SHADOW(20, 4)}<g id="hf">
   <svg x="-21.5" y="-125" width="43" height="125" viewBox="1136 80 466 1410"><image href="${HAZAL}" width="2720" height="1530"/></svg></g></g>`;
+// Kedinin başının üstündeki işaretler: aç kedi için balık balonu, tok kedi için kalp
+const ICON_HUNGRY = `<g><path d="M-15 -13h30a5 5 0 0 1 5 5v10a5 5 0 0 1-5 5H4l-4 6-4-6h-11a5 5 0 0 1-5-5v-10a5 5 0 0 1 5-5z" fill="#f4e7cf" stroke="#3a2618" stroke-width="1.2"/>
+  <path d="M-9 -3c4-5 11-5 14 0c-3 5-10 5-14 0zM5 -3l6-4v8z" fill="#1d4e9e"/><circle cx="-5" cy="-4" r="1" fill="#fff"/></g>`;
+const ICON_HAPPY = `<path d="M0 6c-8-6-12-9-12-14a6 6 0 0 1 12-2a6 6 0 0 1 12 2c0 5-4 8-12 14z" fill="#c8603a" stroke="#fff" stroke-width="1.5"/>`;
+// Ekran küçüldükçe sahnedeki yazıları büyüt, telefonda da okunsun
+const fs = () => Math.min(22, Math.max(12, 640 * 12 / ($('stage').getBoundingClientRect().width || 640)));
 
 function renderScr(){
   const sc = SCREENS[scr];
-  $('bg').innerHTML = `<rect width="${VW}" height="${VH}" fill="#2a3555"/><image href="${PLACES}${sc.img}.jpg" width="${VW}" height="${VH}" preserveAspectRatio="xMidYMid slice"/>
-    <rect x="10" y="10" width="${sc.name.length * 8.5 + 20}" height="24" rx="12" fill="#1c2542" opacity=".75"/>
-    <text x="20" y="27" font-size="13" fill="#f3ead8" font-family="Fredoka,sans-serif">${sc.name}</text>`;
-  $('cats').innerHTML = CS.filter(s => s.c.scr === scr).map(s => { s.mood = null; const id = s.c.id; return `<g id="cat-${id}"><ellipse rx="34" ry="5" fill="#000" opacity=".22"/>
-    <g id="cf-${id}"><g id="cs-${id}"><image id="ci-${id}" x="-50" y="-84" width="100" height="84" preserveAspectRatio="xMidYMax meet"/></g></g>
-    <text id="ct-${id}" y="-92" text-anchor="middle" font-size="16"></text></g>`; }).join('');
-  renderBottles();
+  $('bg').innerHTML = `<rect width="${VW}" height="${VH}" fill="#2b1d14"/><image href="${PLACES}${sc.img}.jpg" width="${VW}" height="${VH}" preserveAspectRatio="xMidYMid slice"/>`;
+  $('loc').textContent = sc.name;
+  $('cats').innerHTML = CS.filter(s => s.c.scr === scr).map(s => { s.mood = null; const id = s.c.id; return `<g id="cat-${id}"><g id="csh-${id}">${SHADOW(26)}</g>
+    <g id="cf-${id}"><g id="cs-${id}"><svg id="cv-${id}" preserveAspectRatio="xMidYMax meet"><image id="ci-${id}" width="2720" height="1530"/></svg></g></g>
+    <g id="ct-${id}"></g></g>`; }).join('');
+  promptKey = undefined; renderBottles(); drawBubble();
 }
 function renderBottles(){
-  $('bt').innerHTML = (BOTTLES[scr] || []).map(x => picked.has(scr + ':' + x) ? '' :
-    `<g transform="translate(${x},${gy()})"><ellipse rx="9" ry="2.5" fill="#000" opacity=".25"/><rect x="-5" y="-20" width="10" height="17" rx="3" fill="#5fbf8a" stroke="#1c2542" stroke-width="1"/><rect x="-2" y="-28" width="4" height="9" fill="#5fbf8a" stroke="#1c2542" stroke-width="1"/><rect x="-3" y="-16" width="2" height="9" fill="#fff" opacity=".6"/></g>`).join('');
+  $('bt').innerHTML = (BOTTLES[scr] || []).map(x => isPicked(scr + ':' + x) ? '' :
+    `<g transform="translate(${x},${gy()})">${SHADOW(8, 2.5)}
+      <path d="M-5 -3h10v-14a4 4 0 0 0-3-4v-6h-4v6a4 4 0 0 0-3 4z" fill="#4f9a6a" fill-opacity=".78"/>
+      <rect x="-2.5" y="-29" width="5" height="3" rx="1" fill="#2f6b45"/>
+      <rect x="-3" y="-16" width="1.8" height="10" rx=".9" fill="#fff" opacity=".7"/></g>`).join('');
+}
+function setCatLook(s, sad){
+  const c = s.c, name = (sad ? c.img.sad : c.img.happy).split('/').pop().replace('.png', '');
+  const [x, y, w, h] = CROP[name] || [0, 0, 2720, 1530], W = w * CAT_K, H = h * CAT_K;
+  const v = $('cv-' + c.id);
+  v.setAttribute('viewBox', `${x} ${y} ${w} ${h}`); v.setAttribute('x', -W / 2); v.setAttribute('y', -H);
+  v.setAttribute('width', W); v.setAttribute('height', H);
+  $('ci-' + c.id).setAttribute('href', sad ? c.img.sad : c.img.happy);
+  $('csh-' + c.id).innerHTML = SHADOW(W * 0.4);
+  $('ct-' + c.id).innerHTML = sad ? ICON_HUNGRY : ICON_HAPPY;
+  s.h = H;
+}
+// Konuşma balonu: mesajı satırlara böler, Hazal'ın başının üstüne çizer, 4,5 saniye sonra kaybolur
+function wrap(t, n){
+  const out = []; let line = '';
+  t.split(' ').forEach(w => { if ((line + ' ' + w).trim().length > n && line){ out.push(line); line = w; } else line = (line + ' ' + w).trim(); });
+  if (line) out.push(line); return out;
+}
+const esc = t => t.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+function drawBubble(){
+  const b = $('bubble'); if (!b) return;
+  if (!bubble){ b.innerHTML = ''; return; }
+  const f = fs(), lines = wrap(bubble.t, f > 15 ? 26 : 34);
+  b.innerHTML = `<rect id="bb-r" rx="10" fill="#fff8ea" stroke="#3a2618" stroke-width="1.5"/><path id="bb-t" fill="#fff8ea" stroke="#3a2618" stroke-width="1.5" stroke-linejoin="round"/>
+    <text id="bb-x" font-size="${f}" fill="#3a2618" ${FONT}>${lines.map((l, i) => `<tspan x="0" dy="${i ? 1.25 : 0}em">${esc(l)}</tspan>`).join('')}</text>`;
+  const bb = $('bb-x').getBBox(), pad = f * 0.6;
+  bubble.w = bb.width + pad * 2; bubble.h = bb.height + pad * 2;
+  const r = $('bb-r'); r.setAttribute('width', bubble.w); r.setAttribute('height', bubble.h);
+  $('bb-x').setAttribute('transform', `translate(${pad - bb.x},${pad - bb.y})`);
+}
+let promptKey = null;   // E tuşu ve yanında ne yapacağını yazan etiket
+function drawPrompt(o){
+  const key = o ? o.label + '|' + o.x : null;
+  if (key === promptKey) return; promptKey = key;
+  const p = $('prompt'); if (!o){ p.innerHTML = ''; return; }
+  const f = fs(), k = f / 12;   // telefonda E tuşu da büyür
+  p.innerHTML = `<g id="pk"><g transform="scale(${k})"><rect id="pl-r" x="8" y="-10" height="20" rx="6" fill="#fff8ea" stroke="#3a2618" stroke-width="1.5"/>
+    <text id="pl-x" x="22" y="4.3" font-size="12" font-weight="500" fill="#3a2618" ${FONT}>${esc(o.label)}</text>
+    <rect x="-14" y="-14" width="28" height="28" rx="7" fill="#f2b84b" stroke="#3a2618" stroke-width="2"/>
+    <text y="7" text-anchor="middle" font-size="20" font-weight="700" fill="#3a2618" ${FONT}>E</text></g></g>`;
+  const tw = $('pl-x').getBBox().width, w = tw + 22;
+  $('pl-r').setAttribute('width', w);
+  // Sağ kenara taşıyorsa etiketi sola al
+  if (o.x + (8 + w) * k > VW - 6){ $('pl-r').setAttribute('x', -8 - w); $('pl-x').setAttribute('x', -8 - w + 8); }
 }
 
 // 8) OYUN DÖNGÜSÜ: yürüme, kediler, sahne geçişi, animasyon
@@ -144,7 +212,7 @@ let last = 0;
 function frame(t){
   const dt = Math.min(0.05, (t - last) / 1000); last = t;
   const L = keys.has('ArrowLeft') || keys.has('a'), R = keys.has('ArrowRight') || keys.has('d');
-  const sc = SCREENS[scr], moving = L !== R && t > lock && !fading;
+  const sc = SCREENS[scr], moving = L !== R && t > lock && !fading && !introOpen();
   if (moving){
     dir = R ? 1 : -1; px += dir * 150 * dt;
     if (px > VW - 24){ px = VW - 24; if (sc.R) go(sc.R, 40); }
@@ -164,29 +232,56 @@ function frame(t){
       if (Math.abs(d) < 4){ s.wait = 1.5 + Math.random() * 3; s.tx = 70 + Math.random() * 500; s.walking = false; }
       else { s.dir = d > 0 ? 1 : -1; s.x += s.dir * (sad ? 20 : 36) * dt; s.walking = true; }   // aç kedi yavaş yürür
     }
+    if (s.mood !== sad){ s.mood = sad; setCatLook(s, sad); }
     const bob = s.walking ? -Math.abs(Math.sin(t / (sad ? 260 : 150))) * (sad ? 2 : 4) : 0;
     const breathe = s.walking ? 1 : 1 + Math.sin(t / 500) * 0.02;   // otururken nefes alır
     $('cat-' + c.id).setAttribute('transform', `translate(${s.x},${sc.gy + bob})`);
     $('cf-' + c.id).setAttribute('transform', `scale(${s.dir * FACE},1)`);
     $('cs-' + c.id).setAttribute('transform', `scale(1,${breathe})`);
-    if (s.mood !== sad){ s.mood = sad; $('ci-' + c.id).setAttribute('href', sad ? c.img.sad : c.img.happy); $('ct-' + c.id).textContent = sad ? '🐟?' : '♥'; }
+    $('ct-' + c.id).setAttribute('transform', `translate(0,${-s.h - 16 + Math.sin(t / 300) * 2})`);
     if (sad && !found.has(c.id) && Math.abs(s.x - px) < 70){
       found.add(c.id); say(c.name + "'i buldun! " + (S.food >= c.cost ? "E'ye basıp mamayı ver." : 'Ama mamaların yok, markete git.'));
     }
   });
 
-  const o = nearest();
-  $('prompt').innerHTML = o ? `<g transform="translate(${o.x},${o.y + Math.sin(t / 200) * 3})"><rect x="-14" y="-14" width="28" height="28" rx="7" fill="#f2b84b" stroke="#1c2542" stroke-width="2"/><text y="7" text-anchor="middle" font-size="20" font-weight="600" fill="#1c2542" font-family="Fredoka,sans-serif">E</text></g>` : '';
-  setText('hint', o ? 'E: ' + o.label : '');
-  setText('quest', objective());
+  const o = introOpen() ? null : nearest();
+  drawPrompt(o);
+  if (o) $('pk').setAttribute('transform', `translate(${o.x},${o.y + Math.sin(t / 200) * 3})`);
+
+  if (bubble && t - bubble.t0 > 4500) { bubble = null; drawBubble(); }
+  if (bubble && bubble.w){                               // balon Hazal'ı takip eder
+    const top = sc.gy - 125 * sc.sc - 18, bx = Math.max(6, Math.min(VW - bubble.w - 6, px - bubble.w / 2)), by = Math.max(6, top - bubble.h);
+    const a = Math.min(1, (t - bubble.t0) / 150, (4500 - (t - bubble.t0)) / 300);
+    $('bubble').setAttribute('transform', `translate(${bx},${by})`); $('bubble').setAttribute('opacity', a);
+    const tx = Math.max(14, Math.min(bubble.w - 14, px - bx));
+    $('bb-t').setAttribute('d', `M${tx - 7} ${bubble.h - 1}L${tx} ${bubble.h + 10}L${tx + 7} ${bubble.h - 1}`);
+  }
+
+  setText('quest', objective().replace(/^Görev: /, ''));
   while (fx.length && t - fx[0].t0 > 1200) fx.shift();
-  $('fx').innerHTML = fx.map(f => `<text x="${f.x}" y="${f.y - (t - f.t0) / 20}" text-anchor="middle" font-size="22" font-weight="600" fill="#f2b84b" stroke="#1c2542" stroke-width="3" paint-order="stroke" opacity="${1 - (t - f.t0) / 1200}" font-family="Fredoka,sans-serif">${f.txt}</text>`).join('');
+  $('fx').innerHTML = fx.map(f => `<text x="${f.x}" y="${f.y - (t - f.t0) / 20}" text-anchor="middle" font-size="22" font-weight="600" fill="#f2b84b" stroke="#3a2618" stroke-width="3" paint-order="stroke" opacity="${1 - (t - f.t0) / 1200}" ${FONT}>${f.txt}</text>`).join('');
   requestAnimationFrame(frame);
 }
 
-// 9) GİRDİ: klavye ve ekran tuşları
+// 9) İLK AÇILIŞ KARTI VE MENÜ
+const introOpen = () => !$('intro').hidden;
+function showIntro(on){ $('intro').hidden = !on; if (on) $('introOk').focus(); else try { localStorage.setItem('sokak-kedileri-intro', '1'); } catch {} }
+$('introOk').addEventListener('click', () => showIntro(false));
+$('intro').addEventListener('click', e => { if (e.target === $('intro')) showIntro(false); });
+const menu = open => { $('menu').hidden = !open; $('menuBtn').setAttribute('aria-expanded', open); };
+$('menuBtn').addEventListener('click', e => { e.stopPropagation(); menu($('menu').hidden); });
+addEventListener('click', e => { if (!e.target.closest('.menu')) menu(false); });
+$('help').addEventListener('click', () => { menu(false); showIntro(true); });
+$('reset').addEventListener('click', () => {
+  menu(false);
+  if (confirm('Oyun sıfırlansın mı? Paran, maman ve kedilerin durumu silinecek.')) reset();
+});
+
+// 10) GİRDİ: klavye ve ekran tuşları
 const keyOf = e => e.key.length === 1 ? e.key.toLowerCase() : e.key;
 addEventListener('keydown', e => {
+  if (introOpen()){ if (!e.repeat && e.key !== 'Tab'){ e.preventDefault(); showIntro(false); } return; }
+  if (e.target.closest && e.target.closest('#menu, #menuBtn')) return;
   const k = keyOf(e);
   if (['ArrowLeft', 'ArrowRight', ' '].includes(e.key)) e.preventDefault();
   if (k === 'e' || k === ' ') return e.repeat ? 0 : act();
@@ -195,13 +290,16 @@ addEventListener('keydown', e => {
 addEventListener('keyup', e => keys.delete(keyOf(e)));
 document.querySelectorAll('#pad button').forEach(b => {
   const k = b.dataset.k;
-  b.addEventListener('pointerdown', () => k === 'act' ? act() : keys.add(k));
+  b.addEventListener('pointerdown', e => { e.preventDefault(); if (introOpen()) return showIntro(false); k === 'act' ? act() : keys.add(k); });
   ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => b.addEventListener(ev, () => keys.delete(k)));
 });
-$('reset').addEventListener('click', e => { reset(); e.currentTarget.blur(); });
+addEventListener('resize', () => { promptKey = undefined; drawBubble(); });
 
-$('stage').innerHTML = '<g id="bg"></g><g id="bt"></g><g id="cats"></g>' + HUM + '<g id="fx"></g><g id="prompt"></g>';
+$('stage').innerHTML = '<defs><filter id="soft" x="-50%" y="-200%" width="200%" height="500%"><feGaussianBlur stdDeviation="3"/></filter></defs>'
+  + '<g id="bg"></g><g id="bt"></g><g id="cats"></g>' + HUM + '<g id="fx"></g><g id="prompt"></g><g id="bubble"></g>';
 Object.values(SCREENS).forEach(s => { new Image().src = PLACES + s.img + '.jpg'; });   // görselleri önceden yükle
 hud(); renderScr();
+try { if (!localStorage.getItem('sokak-kedileri-intro')) showIntro(true); } catch { showIntro(true); }
 say("Hazal'ın cebinde para da mama da yok. Kapıya yürü (→) ve E'ye bas, sokaktaki şişeleri topla.");
+if (document.fonts) document.fonts.ready.then(() => { promptKey = undefined; drawBubble(); });   // yazı tipi gelince balonları yeniden ölç
 requestAnimationFrame(frame);
