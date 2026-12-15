@@ -1,0 +1,76 @@
+/* Renkler resimlerden alındı: ceviz kahvesi, krem kâğıt, kehribar, kiremit, yaprak yeşili, İstanbul sokak tabelası mavisi */
+:root{--bg:#2b1d14;--paper:#f4e7cf;--paper2:#ead9b8;--ink:#3a2618;--mute:#7a6148;--amber:#f2b84b;--terra:#c8603a;--leaf:#5a7d3a;--sign:#1d4e9e;--r:14px}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:16px;
+  background:radial-gradient(ellipse at 50% 20%,#3d2a1d 0%,var(--bg) 70%);color:var(--ink);font-family:'Fredoka',system-ui,sans-serif}
+.game{width:100%;max-width:min(1200px,calc((100vh - 150px) * 16 / 9));background:var(--paper);border-radius:var(--r);
+  box-shadow:0 18px 50px rgba(0,0,0,.45);overflow:hidden}
+button{font:inherit;cursor:pointer}
+button:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+
+/* Üst bar: İstanbul emaye sokak tabelası */
+.top{display:flex;justify-content:space-between;align-items:center;padding:10px 14px}
+.sign{margin:0;background:var(--sign);color:#fff;font-weight:600;font-size:1.35rem;letter-spacing:.02em;border-radius:6px;padding:3px;box-shadow:0 2px 0 #10305f,0 4px 10px rgba(0,0,0,.25)}
+.sign span,.plate{display:block;border:2px solid #fff;border-radius:4px;padding:2px 14px}
+.menu{position:relative}
+.ghost{background:none;border:1px solid #cdb68f;color:var(--ink);border-radius:10px;width:40px;height:36px;font-size:1.2rem;line-height:1}
+#menu{position:absolute;right:0;top:42px;z-index:5;background:#fff8ea;border:1px solid #cdb68f;border-radius:10px;padding:6px;display:grid;min-width:170px;box-shadow:0 8px 20px rgba(0,0,0,.2)}
+#menu[hidden]{display:none}
+#menu button{background:none;border:0;text-align:left;padding:8px 10px;border-radius:6px;color:var(--ink)}
+#menu button:hover{background:var(--paper2)}
+#reset{color:var(--terra)!important}
+
+/* Sahne ve üstündeki göstergeler */
+.stage-wrap{position:relative;background:#1a120c}
+#stage{display:block;width:100%;height:auto;transition:opacity .22s}
+.hud{position:absolute;top:12px;left:12px;right:12px;display:flex;justify-content:space-between;align-items:flex-start;gap:8px;pointer-events:none}
+.plate{background:var(--sign);color:#fff;font-weight:500;font-size:.95rem;padding:1px 12px;box-shadow:0 0 0 3px var(--sign),0 3px 8px rgba(0,0,0,.35)}
+.stats{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.stats span{display:flex;align-items:center;gap:5px;background:rgba(244,231,207,.92);padding:4px 10px 4px 6px;border-radius:8px;font-size:.9rem;box-shadow:0 2px 6px rgba(0,0,0,.25)}
+.stats svg{width:18px;height:18px}
+.stats small{color:var(--mute);font-size:.75em}
+.stats b{font-weight:700;font-variant-numeric:tabular-nums;min-width:1.3em;text-align:right}
+.quest{position:absolute;left:12px;top:52px;max-width:min(62%,460px);display:flex;gap:8px;align-items:baseline;
+  background:rgba(244,231,207,.92);border-left:4px solid var(--amber);border-radius:6px;padding:6px 12px;font-weight:500;line-height:1.3;box-shadow:0 2px 8px rgba(0,0,0,.25);pointer-events:none}
+.tag{flex:none;background:var(--amber);color:var(--ink);font-size:.72rem;font-weight:700;text-transform:uppercase;letter-spacing:.06em;border-radius:4px;padding:1px 6px}
+
+/* İlk açılışta "Nasıl oynanır" kartı */
+.intro{position:absolute;inset:0;display:grid;place-items:center;background:rgba(26,18,12,.55)}
+.intro[hidden]{display:none}
+.card{background:var(--paper);border-radius:12px;padding:20px 24px;max-width:340px;text-align:center;box-shadow:0 10px 30px rgba(0,0,0,.4)}
+.card h2{margin:0 0 10px;font-size:1.25rem}
+.card p{margin:8px 0;line-height:1.4}
+.keys{font-weight:500}
+kbd{display:inline-block;min-width:30px;padding:3px 7px;margin:0 2px;font:600 1rem 'Fredoka',sans-serif;background:#fff8ea;border:1px solid #cdb68f;border-bottom-width:3px;border-radius:6px}
+#introOk{margin-top:8px;background:var(--terra);color:#fff;border:0;border-radius:8px;padding:8px 22px;font-weight:600}
+.only-coarse{display:none}
+@media (pointer:coarse){.only-coarse{display:block}.only-fine{display:none}}
+
+/* Dokunmatik tuşlar */
+#pad{display:flex;gap:10px;justify-content:center;padding:10px 14px 14px}
+#pad button{flex:1;max-width:110px;height:56px;border-radius:12px;border:1px solid #cdb68f;border-bottom-width:4px;background:#fff8ea;color:var(--ink);font-size:1.3rem;font-weight:600;touch-action:none;user-select:none;-webkit-user-select:none}
+#pad button:active{border-bottom-width:1px;transform:translateY(3px)}
+@media (pointer:fine){#pad{display:none}}
+
+/* Telefonda: sahne tam genişlik, göstergeler sahnenin üstünde akışta */
+@media (max-width:640px){
+  body{padding:0;align-items:flex-start}
+  .game{max-width:none;border-radius:0;min-height:100vh}
+  .sign{font-size:1.15rem}
+  .hud,.quest{position:static;max-width:none}
+  .hud{padding:0 10px 8px;flex-direction:column;align-items:stretch;gap:8px}
+  .plate{align-self:flex-start}
+  .stats{justify-content:flex-start;flex-wrap:nowrap;gap:4px}
+  .stats span{box-shadow:none;background:var(--paper2);font-size:.82rem;padding:4px 7px 4px 5px;gap:4px;white-space:nowrap}
+  .stats small{display:none}
+  .quest{margin:0 10px 10px;box-shadow:none;background:var(--paper2)}
+  .stage-wrap{background:var(--paper)}
+}
+/* Yeniden çıkan şişe: yerden büyüyerek belirir, üstünde bir parıltı yanıp söner */
+.newbottle{transform-box:fill-box;transform-origin:50% 100%;animation:grow .6s cubic-bezier(.3,1.6,.5,1)}
+.spark{transform-box:fill-box;transform-origin:center;animation:spark 1s ease-out forwards}
+@keyframes grow{from{transform:scale(0)}to{transform:scale(1)}}
+@keyframes spark{0%{transform:scale(0) rotate(0);opacity:1}60%{transform:scale(1.4) rotate(45deg);opacity:1}100%{transform:scale(0) rotate(90deg);opacity:0}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
