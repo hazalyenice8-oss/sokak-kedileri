@@ -30,8 +30,9 @@ function at(x){                                                                 
 }
 const DOOR = {home:LX('street', 0, .323), market:LX('street', 2, .492)};                       // sokaktaki kapılar
 const IN = {evExit:575, mExit:LX('market', 2, .46), shelf:LX('market', 1, .47), pay:LX('market', 2, .64)};
+const VEND = LX('street', 2, .71), SACK_MAX = 10, BOTTLE_PRICE = 5;   // geri dönüşüm otomatı marketin sağında; çuval 10 şişe alır
 // 20 şişe yeri: her sokakta 4 tane
-const SLOTS = WORLDS.street.panels.flatMap((p, i) => [.2, .42, .62, .8].map(f => LX('street', i, f + (i % 2 ? .03 : 0))));
+let SLOTS = WORLDS.street.panels.flatMap((p, i) => [.2, .42, .62, .8].map(f => LX('street', i, f + (i % 2 ? .03 : 0))));
 
 // 2) KEDİLER: panel = oturduğu sokak, f = sokaktaki yeri, rate = acıkma hızı, cost = bir öğünde kaç porsiyon yer
 const IMG = n => ({sad:`assets/cats/${n}-hungry.webp`, happy:`assets/cats/${n}-happy.webp`});
@@ -47,10 +48,13 @@ const CROP = {
   'tabby-cat-happy':[812,1117], 'tabby-cat-hungry':[855,1048], 'white-cat-happy':[1100,1208], 'white-cat-hungry':[951,1190]
 };
 const CAT_K = 0.045;
+// Şişeler kedilere, otomata ve kapılara çok yakın durmasın, yoksa E tuşu yanlış şeyi seçer
+const AVOID = [...CATS.map(c => LX('street', c.panel, c.f)), VEND, DOOR.home, DOOR.market];
+for (let k = 0; k < 3; k++) SLOTS = SLOTS.map(x => { AVOID.forEach(a => { if (Math.abs(x - a) < 100) x = a + (x < a ? -105 : 105); }); return x; });
 const PRICE = {kuru:10, yas:20}, FOOD_NAME = {kuru:'kuru mama', yas:'yaş mama'};
 
 // 3) DURUM
-const fresh = () => ({money:0, food:{kuru:0, yas:0}, basket:{kuru:0, yas:0}, sack:false, intro:false,
+const fresh = () => ({money:0, food:{kuru:0, yas:0}, basket:{kuru:0, yas:0}, sack:false, sackN:0, intro:false,
   bottles:SLOTS.map(() => 1), refill:false, hunger:Object.fromEntries(CATS.map(c => [c.id, c.start]))});
 function load(){
   try { const s = Object.assign(fresh(), JSON.parse(localStorage.getItem(KEY)));
@@ -60,14 +64,14 @@ function load(){
 function save(){ try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} }
 let S = load();
 let scr = 'ev', px = 250, dir = 1, lock = 0, fading = false, camX = 0, phase = 0;
-const keys = new Set(), found = new Set(), fx = [], bowls = [];
+const keys = new Set(), found = new Set(), fx = [], bowls = [], left = [];   // left: kasaya bırakılan mamalar
 const CS = CATS.map(c => ({c, x:LX('street', c.panel, c.f), dir:-1, mood:null, h:50}));
 const isSad = c => S.hunger[c.id] >= 50;
 const nFood = () => S.food.kuru + S.food.yas, nBasket = () => S.basket.kuru + S.basket.yas;
 let bubble = null;
 const say = t => { $('msg').textContent = t; bubble = {t, t0:performance.now()}; drawBubble(); };
 const setText = (id, t) => { const e = $(id); if (e.textContent !== t) e.textContent = t; };
-const hud = () => { $('money').textContent = S.money; $('basket').textContent = nBasket(); $('fk').textContent = S.food.kuru; $('fy').textContent = S.food.yas; };
+const hud = () => { $('sackChip').hidden = !S.sack; $('sackN').textContent = S.sackN; $('money').textContent = S.money; $('basket').textContent = nBasket(); $('fk').textContent = S.food.kuru; $('fy').textContent = S.food.yas; };
 const pop = (txt, x, y) => fx.push({txt, x, y, t0:performance.now()});
 const gy = () => at(px).gy;
 
@@ -75,11 +79,13 @@ const gy = () => at(px).gy;
 function targets(){
   const g = gy(), t = [];
   if (scr === 'street'){
-    SLOTS.forEach((x, i) => { if (S.bottles[i]) t.push({x, y:at(x).gy - 38, label:S.sack ? 'Şişeyi al (+5 ₺)' : 'Önce çuvalını al',
-      run:() => S.sack ? pick(i) : say('Şişeleri koyacak çuvalın yok. Görevlerdeki "Şişe topla" butonuna bas.')}); });
+    SLOTS.forEach((x, i) => { if (S.bottles[i]) t.push({x, y:at(x).gy - 38, label:!S.sack ? 'Önce çuvalını al' : S.sackN >= SACK_MAX ? 'Çuval dolu' : 'Şişeyi al',
+      run:() => !S.sack ? say('Şişeleri koyacak çuvalın yok. Görevlerdeki "Şişe topla" butonuna bas.')
+        : S.sackN >= SACK_MAX ? say('Çuvalın doldu (10 şişe). Marketin yanındaki otomata git, şişeleri at.') : pick(i)}); });
+    t.push({x:VEND, y:at(VEND).gy - 112, r:55, label:S.sackN ? 'Şişeleri otomata at (' + S.sackN + ' × 5 ₺)' : 'Geri dönüşüm otomatı', run:recycle});
     t.push({x:DOOR.home, y:g - 110, label:'Eve gir', run:() => enter(DOOR.home, 'ev', 520, 'Evdesin.')});
     t.push({x:DOOR.market, y:g - 110, label:'Markete gir', run:() => enter(DOOR.market, 'market', 150, 'Markete girdin. Mama reyonuna yürü (→).')});
-    CS.forEach(s => t.push({x:s.x, y:at(s.x).gy - 80, r:58, label:isSad(s.c) ? s.c.dat + ' mama ver' : s.c.acc + ' sev', run:() => isSad(s.c) ? feed(s) : pet(s)}));
+    CS.forEach(s => t.push({x:s.x, y:at(s.x).gy - 80, r:58, label:isSad(s.c) ? s.c.dat + ' mama ver' + (s.c.cost > 1 ? ' (' + s.c.cost + ' porsiyon yer)' : '') : s.c.acc + ' sev', run:() => isSad(s.c) ? feed(s) : pet(s)}));
   }
   if (scr === 'ev') t.push({x:IN.evExit, y:g - 130, label:'Sokağa çık', run:() => enter(IN.evExit, 'street', DOOR.home, "Hazal'ın sokağındasın. Sağa doğru yürürsen fırını ve marketi görürsün.")});
   if (scr === 'market'){
@@ -102,7 +108,7 @@ let reachA = null;
 function reach(x, kind, ms, onGrab, onDrop){
   dir = x >= px ? 1 : -1;
   reachA = {t0:performance.now(), dur:ms, kind, onGrab, onDrop, grabbed:false, dropped:false,
-    px0:px, pxT:Math.max(24, Math.min(WW() - 24, x - dir * (kind === 'bottle' ? 28 : 46)))};
+    px0:px, pxT:Math.max(24, Math.min(WW() - 24, x - dir * ({bottle:28, recycle:52}[kind] || 46)))};
   lock = reachA.t0 + ms;
 }
 function go(to, x, text){
@@ -122,16 +128,28 @@ function pick(i){
   reach(SLOTS[i], 'bottle', 1300,
     () => { S.bottles[i] = 0; save(); renderBottles(); sfx(660, .06); },
     () => {
-      S.money += 5; pop('+5 ₺', px, gy() - 120); hud(); sfx(880, .09);
+      S.sackN++; pop('+1 şişe', px, gy() - 120); hud(); sfx(880, .09);
       const left = S.bottles.reduce((a, b) => a + b, 0);
-      if (left <= 5 && !S.refill){ S.refill = true; say('Şişeyi çuvala attın: +5 ₺. Sokağa yeni şişeler bırakılıyor!'); }
-      else say('Şişeyi çuvala attın: +5 ₺.');
+      if (left <= 5 && !S.refill){ S.refill = true; nextRefill = Date.now() + 6000; }
+      say(S.sackN >= SACK_MAX ? 'Çuvalın doldu! Marketin yanındaki otomata git, şişeleri at.'
+        : 'Şişeyi çuvala attın (' + S.sackN + '/10).' + (S.refill && left <= 5 ? ' Sokağa yavaş yavaş yeni şişeler gelecek.' : ''));
       save();
     });
 }
+// Geri dönüşüm otomatı: Hazal şişeleri çuvaldan tek tek alıp makineye atar, her şişe 5 ₺
+let vendBlink = -1e9, sackOutT0 = -1e9;
+function recycle(){
+  if (!S.sackN) return say(S.sack ? 'Çuvalında şişe yok. Önce yerdeki şişeleri topla.' : 'Burası geri dönüşüm otomatı. Şişe başı 5 ₺ veriyor. Önce "Şişe topla" butonuna bas.');
+  const n = S.sackN;
+  reach(VEND, 'recycle', 300 + n * 800 + 200, null, () => {
+    S.sack = false; sackOutT0 = performance.now(); save(); hud();
+    say(n + ' şişe attın, ' + n * BOTTLE_PRICE + ' ₺ kazandın! Çuvalın boşaldı. Şimdi markete gir ve mama al.');
+  });
+  reachA.n = n; reachA.done = 0;
+}
 // Mama reyonu: kuru ya da yaş mama seçilir, sepete eklenir
 function shelf(){
-  choose('Hangi mamayı sepete koyalım?', [
+  choose('Hangi mamayı sepete koyalım? (Sepet ' + basketTotal() + ' ₺ · Paran ' + S.money + ' ₺)', [
     {label:'Kuru mama · 10 ₺', note:'Kediyi biraz doyurur', run:() => addBasket('kuru')},
     {label:'Yaş mama · 20 ₺', note:'Kediyi tamamen doyurur', run:() => addBasket('yas')},
     {label:'Vazgeç', run:() => {}}
@@ -141,17 +159,38 @@ function addBasket(type){
   S.basket[type]++; pop('+1 ' + FOOD_NAME[type], px, gy() - 140); save(); hud();
   say((type === 'kuru' ? 'Kuru' : 'Yaş') + ' mamayı sepete koydun. Başka mama da seçebilir ya da kasaya gidebilirsin (→).');
 }
+const basketTotal = () => S.basket.kuru * PRICE.kuru + S.basket.yas * PRICE.yas;
 function pay(){
   if (!nBasket()) return say('Sepetin boş. Önce mama reyonundan mama seç (←).');
-  const total = S.basket.kuru * PRICE.kuru + S.basket.yas * PRICE.yas;
+  const total = basketTotal();
   if (S.money >= total) return buy(S.basket.kuru, S.basket.yas);
-  let m = S.money, k = Math.min(S.basket.kuru, Math.floor(m / PRICE.kuru)); m -= k * PRICE.kuru;
-  const y = Math.min(S.basket.yas, Math.floor(m / PRICE.yas));
+  // Para yetmiyor: uyarı ver, mamaları tek tek kasaya bıraktır
   const opts = [];
-  if (k + y) opts.push({label:'Parası yetenleri al (' + [k && k + ' kuru', y && y + ' yaş'].filter(Boolean).join(', ') + ')', note:'Gerisi rafa döner', run:() => buy(k, y, true)});
-  opts.push({label:'Sepeti boşalt', note:'Hepsi rafa döner', run:() => { S.basket = {kuru:0, yas:0}; save(); hud(); say('Mamaları rafa geri bıraktın.'); }});
+  if (S.basket.kuru) opts.push({label:'1 kuru mamayı bırak', note:'Sepetten 10 ₺ düşer (sepette ' + S.basket.kuru + ' kuru var)', run:() => leave('kuru')});
+  if (S.basket.yas) opts.push({label:'1 yaş mamayı bırak', note:'Sepetten 20 ₺ düşer (sepette ' + S.basket.yas + ' yaş var)', run:() => leave('yas')});
   opts.push({label:'Vazgeç', run:() => {}});
-  choose('Sepet ' + total + ' ₺ ama ' + S.money + ' ₺ paran var.', opts);
+  sfx(220, .15);
+  choose('Fazla mama aldın! Sepet ' + total + ' ₺, paran ' + S.money + ' ₺. ' + (total - S.money) + ' ₺ eksik.', opts);
+}
+// Mamayı kasanın yanına bırakır; para yetince ödemeyi sorar
+function leave(type){
+  S.basket[type]--; left.push({type, x:IN.pay + 30 + left.length * 9}); save(); hud();
+  pop('−1 ' + FOOD_NAME[type], px, gy() - 140);
+  if (!nBasket()) return say('Bütün mamaları kasaya bıraktın. Sepetin boş.');
+  const total = basketTotal();
+  if (S.money < total) return pay();
+  choose('Mamayı kasaya bıraktın. Sepet şimdi ' + total + ' ₺, paran ' + S.money + ' ₺. Ödeyelim mi?', [
+    {label:'Öde (' + total + ' ₺)', note:[S.basket.kuru && S.basket.kuru + ' kuru', S.basket.yas && S.basket.yas + ' yaş'].filter(Boolean).join(', ') + ' mama', run:() => buy(S.basket.kuru, S.basket.yas)},
+    {label:'Bir mama daha bırak', run:() => pay2()},
+    {label:'Vazgeç', run:() => {}}
+  ]);
+}
+function pay2(){
+  const opts = [];
+  if (S.basket.kuru) opts.push({label:'1 kuru mamayı bırak', note:'Sepette ' + S.basket.kuru + ' kuru var', run:() => leave('kuru')});
+  if (S.basket.yas) opts.push({label:'1 yaş mamayı bırak', note:'Sepette ' + S.basket.yas + ' yaş var', run:() => leave('yas')});
+  opts.push({label:'Vazgeç', run:() => {}});
+  choose('Hangi mamayı bırakalım?', opts);
 }
 function buy(k, y, rest){
   const cost = k * PRICE.kuru + y * PRICE.yas;
@@ -161,20 +200,20 @@ function buy(k, y, rest){
 }
 function feed(s){
   const c = s.c, ok = ['kuru', 'yas'].filter(t => S.food[t] >= c.cost);
-  if (!ok.length) return say(c.name + ' aç ama ' + (c.cost > 1 ? c.cost + ' porsiyon ' : '') + 'maman yok. Markete git.');
-  if (ok.length === 1) return giveFood(s, ok[0]);
-  choose(c.dat + ' hangi mamayı verelim?', [
-    {label:'Kuru mama', note:'Biraz doyurur (' + S.food.kuru + ' tane var)', run:() => giveFood(s, 'kuru')},
-    {label:'Yaş mama', note:'Tamamen doyurur (' + S.food.yas + ' tane var)', run:() => giveFood(s, 'yas')},
-    {label:'Vazgeç', run:() => {}}
-  ]);
+  const por = c.cost > 1 ? c.name + ' çok aç, ' + c.cost + ' porsiyon yer. ' : '';
+  if (!ok.length) return say(por + (c.cost > 1 && nFood() ? 'Aynı türden ' + c.cost + ' mama lazım, sende yetmiyor. Markete git.' : c.name + ' aç ama maman yok. Markete git.'));
+  const opts = ok.map(t => ({label:(t === 'kuru' ? 'Kuru' : 'Yaş') + ' mama' + (c.cost > 1 ? ' × ' + c.cost : ''),
+    note:(t === 'kuru' ? 'Biraz doyurur' : 'Tamamen doyurur') + ' (' + S.food[t] + ' tane var)', run:() => giveFood(s, t)}));
+  opts.push({label:'Vazgeç', run:() => {}});
+  const short = ['kuru', 'yas'].filter(t => S.food[t] > 0 && S.food[t] < c.cost).map(t => S.food[t] + ' ' + (t === 'kuru' ? 'kuru' : 'yaş') + ' mama yetmez.');
+  choose(por + (short.length ? short.join(' ') + ' ' : '') + c.dat + ' hangi mamayı verelim?', opts);
 }
 function giveFood(s, type){
   const c = s.c;
   S.food[type] -= c.cost; S.hunger[c.id] = Math.max(0, S.hunger[c.id] - (type === 'yas' ? 100 : 60)); found.delete(c.id); save(); hud();
   reach(s.x, 'feed', 2600,
     () => { bowls.push({x:s.x + (px < s.x ? -24 : 24), t0:performance.now(), type}); sfx(440, .08); },   // kabı yere koyar
-    () => { pop(type === 'yas' ? '♥♥' : '♥', s.x, at(s.x).gy - 70); say(c.name + ' ' + FOOD_NAME[type] + 'sını yedi, sen de onu sevdin. Mırlıyor!'); });
+    () => { pop(type === 'yas' ? '♥♥' : '♥', s.x, at(s.x).gy - 70); say(c.name + ' ' + (c.cost > 1 ? c.cost + ' porsiyon ' : '') + FOOD_NAME[type] + 'sını yedi, sen de onu sevdin. Mırlıyor!'); });
 }
 function pet(s){ reach(s.x, 'pet', 1700, null, () => { pop('♥', s.x, at(s.x).gy - 70); say(s.c.name + ' seni sevdi.'); }); }
 // Küçük ses efekti
@@ -193,7 +232,7 @@ function startBottles(){
   say(scr === 'street' ? "Çuvalını beline bağladın! Yerdeki yeşil şişelerin yanına gidip E'ye bas." : "Çuvalını beline bağladın! Kapıdan sokağa çık (→), şişeler orada.");
 }
 function reset(){
-  S = fresh(); found.clear(); bowls.length = 0; scr = 'ev'; px = 250; camX = 0; save(); hud(); renderScr(); showIntro(0);
+  S = fresh(); found.clear(); bowls.length = 0; left.length = 0; scr = 'ev'; px = 250; camX = 0; save(); hud(); renderScr(); showIntro(0);
 }
 
 // 5) GÖREVLER: üstteki liste ve altındaki yol tarifi
@@ -207,12 +246,14 @@ function quest(){
   const s = sad.sort((a, b) => Math.abs(a.x - px) - Math.abs(b.x - px))[0];
   const canFeed = s && ['kuru', 'yas'].some(t => S.food[t] >= s.c.cost);
   let step, hint;
-  if (!s){ step = 4; hint = 'Bütün kediler tok! İstersen yanlarına gidip onları sev (E).'; }
+  if (!s){ step = 5; hint = 'Bütün kediler tok! İstersen yanlarına gidip onları sev (E).'; }
+  else if (canFeed){ step = 4; hint = Math.abs(s.x - px) < 58 && scr === 'street' ? s.c.dat + ' mama ver (E)' : 'Aç kedi ' + s.c.name + (s.c.cost > 1 ? ' (' + s.c.cost + ' porsiyon)' : '') + ': ' + WORLDS.street.panels[s.c.panel].name + ' (' + arrow(s.x) + ')'; }
+  else if (nBasket()){ step = 3; hint = scr === 'market' ? 'Kasaya git ve öde (→)' : 'Markete dön, kasada öde (' + arrow(DOOR.market) + ')'; }
+  else if (S.money >= PRICE.kuru){ step = 3; hint = scr === 'market' ? 'Mama reyonuna git, mama seç' : 'Markete git (' + arrow(DOOR.market) + ')'; }
+  else if (S.sack && S.sackN >= SACK_MAX){ step = 2; hint = 'Çuval dolu! Otomata git: Market önü (' + arrow(VEND) + ')'; }
+  else if (S.sack && S.sackN){ step = 2; hint = 'Çuvalda ' + S.sackN + ' şişe var. Otomata at (' + arrow(VEND) + ') ya da toplamaya devam et.'; }
   else if (!S.sack){ step = 1; hint = 'Paran yok. "Şişe topla" butonuna bas, çuvalını al.'; }
-  else if (canFeed){ step = 3; hint = Math.abs(s.x - px) < 58 && scr === 'street' ? s.c.dat + ' mama ver (E)' : 'Aç kedi ' + s.c.name + ': ' + WORLDS.street.panels[s.c.panel].name + ' (' + arrow(s.x) + ')'; }
-  else if (nBasket()){ step = 2; hint = scr === 'market' ? 'Kasaya git ve öde (→)' : 'Markete dön, kasada öde (' + arrow(DOOR.market) + ')'; }
-  else if (S.money >= PRICE.kuru){ step = 2; hint = scr === 'market' ? 'Mama reyonuna git, mama seç' : 'Markete git (' + arrow(DOOR.market) + ')'; }
-  else { step = 1; hint = scr === 'street' ? 'Yerdeki şişeleri topla (E). Mama için en az 10 ₺ lazım.' : 'Sokağa çık ve şişe topla (' + arrow(0) + ')'; }
+  else { step = 1; hint = scr === 'street' ? 'Yerdeki yeşil şişeleri topla (E). Otomatta şişe başı 5 ₺.' : 'Sokağa çık ve şişe topla (' + arrow(0) + ')'; }
   return {step, hint, fed};
 }
 function renderQuests(){
@@ -226,22 +267,39 @@ function renderQuests(){
 }
 
 // 6) ZAMAN: kediler acıkır, şişeler azalınca yenilenir
+let nextRefill = 0, hungerTick = 0;   // şişeler 5'e inince 6-10 saniyede bir yeni şişe çıkar
 setInterval(() => {
-  CATS.forEach(c => { S.hunger[c.id] = Math.min(100, S.hunger[c.id] + c.rate); });
-  if (S.refill){
+  if (++hungerTick % 3 === 0) CATS.forEach(c => { S.hunger[c.id] = Math.min(100, S.hunger[c.id] + c.rate); });
+  if (S.refill && Date.now() >= nextRefill){
+    nextRefill = Date.now() + 6000 + Math.random() * 4000;
     const miss = S.bottles.map((b, i) => b ? -1 : i).filter(i => i >= 0 && !(scr === 'street' && Math.abs(SLOTS[i] - px) < 60));
     if (miss.length) S.bottles[miss[Math.floor(Math.random() * miss.length)]] = 1;
     if (S.bottles.every(b => b)) S.refill = false;
     renderBottles();
   }
   save();
-}, 2500);
+}, 1000);
 
 // 7) ÇİZİM
 const FONT = 'font-family="Fredoka,sans-serif"';
 const SHADOW = (rx, ry = 5) => `<ellipse rx="${rx}" ry="${ry}" fill="#1a0f08" opacity=".35" filter="url(#soft)"/>`;
 const BOTTLE_SHAPE = `<path d="M-5 -3h10v-14a4 4 0 0 0-3-4v-6h-4v6a4 4 0 0 0-3 4z" fill="#4f9a6a" fill-opacity=".85"/>
   <rect x="-2.5" y="-29" width="5" height="3" rx="1" fill="#2f6b45"/><rect x="-3" y="-16" width="1.8" height="10" rx=".9" fill="#fff" opacity=".7"/>`;
+// Geri dönüşüm otomatı (zemin ortası 0,0)
+const VENDING = `<ellipse rx="30" ry="5" fill="#1a0f08" opacity=".35" filter="url(#soft)"/>
+  <rect x="-25" y="-98" width="50" height="98" rx="6" fill="#3f7f6e" stroke="#2b1d14" stroke-width="1.6"/>
+  <rect x="-21" y="-94" width="42" height="12" rx="3" fill="#f4e7cf" stroke="#2b1d14" stroke-width="1"/>
+  <text x="-18" y="-85.5" textLength="36" lengthAdjust="spacingAndGlyphs" font-size="6" font-weight="700" fill="#2f5f52" ${'font-family="Fredoka,sans-serif"'}>GERİ DÖNÜŞÜM</text>
+  <g transform="translate(0,-71)" fill="none" stroke="#f4e7cf" stroke-width="2" stroke-linecap="round"><path d="M-5 3a6 6 0 0 1 2-8"/><path d="M5 3a6 6 0 0 1-10 0"/><path d="M3-5a6 6 0 0 1 2 8"/>
+    <path d="M-5.5-6.5l2.5 1.5-1.5 2.5M6.5 2l-1.5 1-1.5-2.5M-1 5.5l-2.5-.5.5-2.5" stroke-width="1.4"/></g>
+  <rect x="-13" y="-62" width="26" height="9" rx="4.5" fill="#1d1a16" stroke="#9fc9b8" stroke-width="1.2"/>
+  <rect x="-15" y="-47" width="30" height="13" rx="2" fill="#1d1a16"/>
+  <text id="vend-scr" y="-37.5" text-anchor="middle" font-size="7.5" font-weight="700" fill="#f2b84b" ${'font-family="Fredoka,sans-serif"'}>5 ₺</text>
+  <rect x="-10" y="-26" width="20" height="8" rx="2" fill="#2b2620" stroke="#9fc9b8" stroke-width="1"/>
+  <text y="-6" text-anchor="middle" font-size="5.5" fill="#f4e7cf" ${'font-family="Fredoka,sans-serif"'}>şişe başı</text>`;
+// Kasaya bırakılan mama paketi
+const FOODBAG = type => `${SHADOW(6, 2)}<path d="M-6 0v-15l2-3h8l2 3v15z" fill="${type === 'yas' ? '#c8603a' : '#d9b36a'}" stroke="#3a2618" stroke-width="1"/>
+  <circle cy="-8" r="2.6" fill="#f4e7cf"/><path d="M-4-15h8" stroke="#3a2618" stroke-width=".8"/>`;
 const BOWL = type => `<g>${SHADOW(11, 2.5)}<path d="M-11 -6h22l-3 6h-16z" fill="#c8603a" stroke="#7a3a22" stroke-width="1"/>
   <ellipse cy="-6" rx="11" ry="2.6" fill="${type === 'yas' ? '#b7655a' : '#8a5a2b'}"/>
   ${type === 'kuru' ? '<circle cx="-4" cy="-7" r="1.3" fill="#6b4220"/><circle cx="2" cy="-7.4" r="1.3" fill="#6b4220"/><circle cx="6" cy="-6.6" r="1.2" fill="#6b4220"/>' : '<ellipse cx="0" cy="-7" rx="6" ry="1.6" fill="#d98a7c"/>'}</g>`;
@@ -274,6 +332,7 @@ function renderScr(){
     <mask id="fadeL-${scr}" maskContentUnits="objectBoundingBox"><rect width="1" height="1" fill="url(#fadeG-${scr})"/></mask></defs>
     <rect width="${WW()}" height="${VH}" fill="#2b1d14"/>` + W.panels.map((p, i) =>
     `<image href="${PLACES}${p.img}.webp" x="${i * g.step}" y="${g.top}" width="${g.pw}" height="${g.ph}" preserveAspectRatio="xMidYMid slice"${i ? ` mask="url(#fadeL-${scr})"` : ''}/>`).join('')
+    + (scr === 'street' ? `<g transform="translate(${VEND},${at(VEND).gy})">${VENDING}</g>` : '')
     + (scr === 'market' ? `<g transform="translate(${IN.mExit},64)"><rect x="-26" y="-11" width="52" height="20" rx="3" fill="#2f7a3e" stroke="#fff" stroke-width="1.5"/>
       <text y="4" text-anchor="middle" font-size="11" font-weight="700" fill="#fff" ${FONT}>ÇIKIŞ</text></g>` : '');
   $('cats').innerHTML = scr !== 'street' ? '' : CS.map(s => { s.mood = null; const id = s.c.id; return `<g id="cat-${id}"><g id="csh-${id}">${SHADOW(20)}</g>
@@ -374,6 +433,25 @@ function frame(t){
     px = Rr.px0 + (Rr.pxT - Rr.px0) * ease(p / .25);                    // hedefin önüne bir adım
     if (p < .25){ const s2 = Math.sin(p / .25 * Math.PI * 2); P = {tl:-18 * s2, kl:knee(Math.cos(p / .25 * Math.PI * 2)), tr:18 * s2, kr:knee(-Math.cos(p / .25 * Math.PI * 2)), bend:0, af:0, an:0}; }
     let r, af = 0, pat = 0;
+    if (Rr.kind === 'recycle'){                                          // çuvaldan al, otomata uzat, bırak, tekrar
+      const e = t - Rr.t0; r = 0;
+      px = Rr.px0 + (Rr.pxT - Rr.px0) * ease(e / 300);
+      if (e < 300) P = {tl:-18 * Math.sin(e / 300 * Math.PI * 2), kl:knee(Math.cos(e / 300 * Math.PI * 2)), tr:18 * Math.sin(e / 300 * Math.PI * 2), kr:knee(-Math.cos(e / 300 * Math.PI * 2)), bend:0, af:0, an:0};
+      else P = {tl:0, kl:3, tr:0, kr:3, bend:0, af:0, an:0};
+      const k = (e - 300) / 800, idx = Math.floor(k), sub = k - idx;
+      af = -4;
+      if (k >= 0 && idx < Rr.n){
+        held = sub > .15 && sub < .62 ? 1 : 0;
+        af = sub < .2 ? -4 + 6 * Math.sin(sub / .2 * Math.PI) : sub < .55 ? -4 - 74 * ease((sub - .2) / .35) : sub < .7 ? -78 : -78 + 74 * ease((sub - .7) / .3);
+        if (sub >= .6 && Rr.done <= idx){
+          Rr.done = idx + 1; S.sackN--; S.money += BOTTLE_PRICE; vendBlink = t; hud(); save();
+          pop('+5 ₺', VEND, at(VEND).gy - 108); sfx(990, .07); setTimeout(() => sfx(1320, .06), 70);
+        }
+      }
+      if (!Rr.dropped && e >= 300 + Rr.n * 800){ Rr.dropped = true; Rr.onDrop && Rr.onDrop(); }
+      P.bend = 3; P.af = af; P.an = 0;
+      if (p >= 1) reachA = null;
+    } else {
     if (Rr.kind === 'bottle'){
       r = p < .3 ? 0 : p < .45 ? ease((p - .3) / .15) : p < .5 ? 1 : 1 - ease((p - .5) / .22);   // çömel, şişeyi al, doğrul
       af = p < .5 ? -30 * r : p < .86 ? -30 * r - 4 * (1 - r) : -4 * (1 - ease((p - .86) / .14));
@@ -396,6 +474,7 @@ function frame(t){
     if (p >= .25){ P.tl = P.tr = -60 * r; P.kl = P.kr = 90 * r + 3; }
     P.af = af; P.an = 6 * r;
     if (p >= 1) reachA = null;
+    }
   }
   const sc = at(px), Hh = 100 * sc.sc, Wd = Hh * 460 / 1360;
   camX += (camTarget() - camX) * Math.min(1, dt * 6);
@@ -410,10 +489,14 @@ function frame(t){
   $('hz-held').setAttribute('opacity', held);
   $('hz-drop').setAttribute('opacity', drop < 0 ? 0 : 1);
   if (drop >= 0) $('hz-drop').setAttribute('transform', `rotate(-4,400,360) translate(425,${1136 + drop * 240}) scale(${BK})`);
-  $('hz-sack').setAttribute('transform', `translate(440,880) scale(${1 + bump * .1},${1 - bump * .06}) translate(-440,-880)`);
-  const sk = S.sack ? Math.min(1, (t - sackT0) / 600) : 0, ov = sk < 1 ? 1 + Math.sin(sk * Math.PI) * .25 : 1;
-  $('hz-sackall').setAttribute('opacity', S.sack ? Math.min(1, sk * 2) : 0);
+  // Çuval: "Şişe topla" ile belirir, şişe sayısına göre şişer, otomatta boşalınca küçülüp kaybolur
+  const out = Math.min(1, (t - sackOutT0) / 500);
+  const sk = S.sack ? Math.min(1, (t - sackT0) / 600) : 1 - out, ov = S.sack && sk < 1 ? 1 + Math.sin(sk * Math.PI) * .25 : 1;
+  const fill = .82 + Math.min(S.sackN, SACK_MAX) * .03;
+  $('hz-sackall').setAttribute('opacity', S.sack ? Math.min(1, sk * 2) : 1 - out);
   $('hz-sackall').setAttribute('transform', `translate(400,770) scale(${sk * ov}) translate(-400,-770)`);
+  $('hz-sack').setAttribute('transform', `translate(440,880) scale(${fill * (1 + bump * .1)},${fill * (1 - bump * .06)}) translate(-440,-880)`);
+  if (scr === 'street' && $('vend-scr')) setText('vend-scr', t - vendBlink < 450 ? '+5 ₺' : '5 ₺');
 
   if (scr === 'street') CS.forEach(s => {                 // kediler yerinde oturur, Hazal yaklaşınca ona döner
     const c = s.c, sad = isSad(c), g = at(s.x).gy;
@@ -424,11 +507,11 @@ function frame(t){
     $('cs-' + c.id).setAttribute('transform', `scale(1,${1 + Math.sin(t / 500 + s.x) * .025})`);
     $('ct-' + c.id).setAttribute('transform', `translate(0,${-s.h - 14 + Math.sin(t / 300) * 2})`);
     if (sad && !found.has(c.id) && Math.abs(s.x - px) < 70){
-       found.add(c.id); say(c.acc + ' buldun! ' + (['kuru', 'yas'].some(k => S.food[k] >= c.cost) ? "E'ye basıp mamasını ver." : 'Ama maman yok, markete git.'));
+       found.add(c.id); say(c.acc + ' buldun! ' + (c.cost > 1 ? c.name + ' çok aç, ' + c.cost + ' porsiyon yer. ' : '') + (['kuru', 'yas'].some(k => S.food[k] >= c.cost) ? "E'ye basıp mamasını ver." : 'Yeterli maman yok, markete git.'));
     }
   });
   while (bowls.length && t - bowls[0].t0 > 7000) bowls.shift();
-  $('bowls').innerHTML = scr !== 'street' ? '' : bowls.map(b => `<g transform="translate(${b.x},${at(b.x).gy})" opacity="${Math.min(1, (7000 - (t - b.t0)) / 600)}">${BOWL(b.type)}</g>`).join('');
+  $('bowls').innerHTML = scr === 'market' ? left.map(l => `<g transform="translate(${l.x},${at(l.x).gy})">${FOODBAG(l.type)}</g>`).join('') : scr !== 'street' ? '' : bowls.map(b => `<g transform="translate(${b.x},${at(b.x).gy})" opacity="${Math.min(1, (7000 - (t - b.t0)) / 600)}">${BOWL(b.type)}</g>`).join('');
 
   const o = introOpen() || choiceOpen() || reachA || enterA ? null : nearest();
   drawPrompt(o);
@@ -453,7 +536,7 @@ const SLIDES = [
   'Bu <b>Hazal</b>. İstanbul\'un eski bir mahallesinde, cumbalı bir evde yaşıyor.',
   'Hazal sokak kedilerini çok seviyor. Mahallede dört dostu var: <b>Tarçın</b>, <b>Gece</b>, <b>Pamuk</b> ve <b>Mozaik</b>.',
   'Ama bugün Hazal\'ın cebinde hiç para yok ve kediler çok aç.',
-  'Sokaktaki şişeleri topla, para kazan. Markette kuru ya da yaş mama al ve kedileri besle!<span class="keys only-fine"><kbd>←</kbd><kbd>→</kbd> yürü <kbd>E</kbd> etkileşim</span><span class="keys only-coarse"><kbd>◀</kbd><kbd>▶</kbd> yürü <kbd>E</kbd> etkileşim</span>'
+  'Sokaktaki şişeleri çuvalına topla, marketin yanındaki otomata at: şişe başı 5 ₺! Markette kuru ya da yaş mama al ve kedileri besle.<span class="keys only-fine"><kbd>←</kbd><kbd>→</kbd> yürü <kbd>E</kbd> etkileşim</span><span class="keys only-coarse"><kbd>◀</kbd><kbd>▶</kbd> yürü <kbd>E</kbd> etkileşim</span>'
 ];
 let slide = 0;
 const introOpen = () => !$('intro').hidden;
