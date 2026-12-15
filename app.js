@@ -1,4 +1,4 @@
-// Sokak Kedileri v8: Hazal'la birbirine bağlı İstanbul sokaklarında şişe topla, mama al, kedileri besle.
+// Sokak Kedileri v9: Hazal'la birbirine bağlı İstanbul sokaklarında şişe topla, mama al, kedileri besle.
 const $ = id => document.getElementById(id);
 const KEY = 'sokak-kedileri-v8', VW = 640, VH = 360;
 const PLACES = 'assets/places/', HZ = 'assets/hazal2/';
@@ -54,35 +54,39 @@ for (let k = 0; k < 3; k++) SLOTS = SLOTS.map(x => { AVOID.forEach(a => { if (Ma
 const PRICE = {kuru:10, yas:20}, FOOD_NAME = {kuru:'kuru mama', yas:'yaş mama'};
 
 // 3) DURUM
-const fresh = () => ({money:0, food:{kuru:0, yas:0}, basket:{kuru:0, yas:0}, sack:false, sackN:0, intro:false,
-  bottles:SLOTS.map(() => 1), refill:false, hunger:Object.fromEntries(CATS.map(c => [c.id, c.start]))});
+const fresh = () => ({money:0, food:{kuru:0, yas:0}, basket:{kuru:0, yas:0}, sack:false, sackN:0, sackGold:0, intro:false, fedRound:{},
+  bottles:SLOTS.map((_, i) => i === 7 ? 2 : 1), gifts:[], refill:false, hunger:Object.fromEntries(CATS.map(c => [c.id, c.start])),
+  love:Object.fromEntries(CATS.map(c => [c.id, 0])), giftAt:{}, badges:{}, earned:0, clock:540, sound:true});
 function load(){
   try { const s = Object.assign(fresh(), JSON.parse(localStorage.getItem(KEY)));
-    if (!Array.isArray(s.bottles) || s.bottles.length !== SLOTS.length) s.bottles = SLOTS.map(() => 1); return s; }
+    if (!Array.isArray(s.bottles) || s.bottles.length !== SLOTS.length) s.bottles = SLOTS.map(() => 1);
+    s.love = Object.assign(fresh().love, s.love); return s; }
   catch { return fresh(); }
 }
 function save(){ try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} }
 let S = load();
 let scr = 'ev', px = 250, dir = 1, lock = 0, fading = false, camX = 0, phase = 0;
 const keys = new Set(), found = new Set(), fx = [], bowls = [], left = [];   // left: kasaya bırakılan mamalar
-const CS = CATS.map(c => ({c, x:LX('street', c.panel, c.f), dir:-1, mood:null, h:50}));
+const CS = CATS.map(c => ({c, x:LX('street', c.panel, c.f), dir:-1, mood:null, h:50, meowAt:0, petAt:0, loveDrawn:-1}));
 const isSad = c => S.hunger[c.id] >= 50;
 const nFood = () => S.food.kuru + S.food.yas, nBasket = () => S.basket.kuru + S.basket.yas;
 let bubble = null;
 const say = t => { $('msg').textContent = t; bubble = {t, t0:performance.now()}; drawBubble(); };
 const setText = (id, t) => { const e = $(id); if (e.textContent !== t) e.textContent = t; };
-const hud = () => { $('sackChip').hidden = !S.sack; $('sackN').textContent = S.sackN; $('money').textContent = S.money; $('basket').textContent = nBasket(); $('fk').textContent = S.food.kuru; $('fy').textContent = S.food.yas; };
-const pop = (txt, x, y) => fx.push({txt, x, y, t0:performance.now()});
+const hud = () => { $('badgesBtn').textContent = 'Rozetler (' + Object.keys(S.badges).length + '/' + BADGES.length + ')'; $('soundBtn').textContent = 'Ses: ' + (S.sound ? 'Açık' : 'Kapalı'); $('sackChip').hidden = !S.sack; $('sackN').textContent = S.sackN; $('money').textContent = S.money; $('basket').textContent = nBasket(); $('fk').textContent = S.food.kuru; $('fy').textContent = S.food.yas; };
+const pop = (txt, x, y, small) => fx.push({txt, x, y, small, t0:performance.now()});
 const gy = () => at(px).gy;
 
 // 4) EYLEMLER: E tuşuna basınca en yakındaki şey çalışır
 function targets(){
   const g = gy(), t = [];
   if (scr === 'street'){
-    SLOTS.forEach((x, i) => { if (S.bottles[i]) t.push({x, y:at(x).gy - 38, label:!S.sack ? 'Önce çuvalını al' : S.sackN >= SACK_MAX ? 'Çuval dolu' : 'Şişeyi al',
+    const bottle = (x, gold, take) => t.push({x, y:at(x).gy - 38, small:true, label:!S.sack ? 'Önce çuvalını al' : S.sackN >= SACK_MAX ? 'Çuval dolu' : gold ? 'Altın şişe al!' : 'Şişe al',
       run:() => !S.sack ? say('Şişeleri koyacak çuvalın yok. Görevlerdeki "Şişe topla" butonuna bas.')
-        : S.sackN >= SACK_MAX ? say('Çuvalın doldu (10 şişe). Marketin yanındaki otomata git, şişeleri at.') : pick(i)}); });
-    t.push({x:VEND, y:at(VEND).gy - 112, r:55, label:S.sackN ? 'Şişeleri otomata at (' + S.sackN + ' × 5 ₺)' : 'Geri dönüşüm otomatı', run:recycle});
+        : S.sackN >= SACK_MAX ? say('Çuvalın doldu (10 şişe). Marketin yanındaki otomata git, şişeleri at.') : pick(x, gold, take)});
+    SLOTS.forEach((x, i) => { if (S.bottles[i]) bottle(x, S.bottles[i] === 2, () => { S.bottles[i] = 0; }); });
+    S.gifts.forEach(g => bottle(g.x, g.g === 2, () => { S.gifts = S.gifts.filter(o => o !== g); }));
+    t.push({x:VEND, y:at(VEND).gy - 112, r:55, label:S.sackN ? 'Şişeleri otomata at (' + sackValue() + ' ₺)' : 'Geri dönüşüm otomatı', run:recycle});
     t.push({x:DOOR.home, y:g - 110, label:'Eve gir', run:() => enter(DOOR.home, 'ev', 520, 'Evdesin.')});
     t.push({x:DOOR.market, y:g - 110, label:'Markete gir', run:() => enter(DOOR.market, 'market', 150, 'Markete girdin. Mama reyonuna yürü (→).')});
     CS.forEach(s => t.push({x:s.x, y:at(s.x).gy - 80, r:58, label:isSad(s.c) ? s.c.dat + ' mama ver' + (s.c.cost > 1 ? ' (' + s.c.cost + ' porsiyon yer)' : '') : s.c.acc + ' sev', run:() => isSad(s.c) ? feed(s) : pet(s)}));
@@ -118,34 +122,49 @@ function go(to, x, text){
 // Kapıdan geçiş: Hazal kapıya yürür, içeri adım atıp kaybolur; yeni yerde kapının önünde belirir
 let enterA = null, appearT0 = -1e9;
 function enter(door, to, x, text){ enterA = {t0:performance.now(), px0:px, door, to, x, text}; dir = door >= px ? 1 : -1; lock = enterA.t0 + 1e6; }
-// Dar ekranda (telefon) kamera 1,5 kat yakınlaşır, sahnenin alt kısmını gösterir
-let ZM = 1;
-const viewW = () => VW / ZM, viewTop = () => VH - VH / ZM;
-function applyZoom(){ ZM = innerWidth < 640 ? 1.5 : 1; $('stage').setAttribute('viewBox', `0 ${viewTop()} ${viewW()} ${VH / ZM}`); }
+// Tam ekran görünüm: sahne pencerenin oranına uyar. Geniş ekranda yol daha uzun görünür,
+// dikey telefonda kamera yaklaşır. Görüntü hep alttan (zeminden) hizalanır.
+let view = {w:VW, h:VH};
+function fitView(){
+  const r = Math.max(.3, innerWidth / Math.max(1, innerHeight));
+  let h = VH, w = h * r;
+  if (w > WW()){ w = WW(); h = w / r; }
+  view = {w, h}; $('stage').setAttribute('viewBox', `0 ${VH - h} ${w} ${h}`);
+
+}
+const viewW = () => view.w, viewTop = () => VH - view.h;
+const pxPerUnit = () => innerHeight / view.h;
+const hdrUnits = () => (document.querySelector('.top').offsetHeight + 6) / pxPerUnit();
 const camTarget = () => Math.max(0, Math.min(WW() - viewW(), px - viewW() / 2));
 
-function pick(i){
-  reach(SLOTS[i], 'bottle', 1300,
-    () => { S.bottles[i] = 0; save(); renderBottles(); sfx(660, .06); },
+let heldGold = false, lastHeldGold = false;
+function pick(x, gold, take){
+  reach(x, 'bottle', 1300,
+    () => { heldGold = gold; take(); save(); renderBottles(); sfx(660, .06); },
     () => {
-      S.sackN++; pop('+1 şişe', px, gy() - 120); hud(); sfx(880, .09);
-      const left = S.bottles.reduce((a, b) => a + b, 0);
+      S.sackN++; if (gold) S.sackGold++;
+      pop(gold ? '+1 altın şişe!' : '+1 şişe', px, gy() - 112, !gold); hud(); sfx(gold ? 1175 : 880, .09);
+      award('ilk-sise'); if (gold) award('altin');
+      const left = S.bottles.filter(b => b).length;
       if (left <= 5 && !S.refill){ S.refill = true; nextRefill = Date.now() + 6000; }
-      say(S.sackN >= SACK_MAX ? 'Çuvalın doldu! Marketin yanındaki otomata git, şişeleri at.'
-        : 'Şişeyi çuvala attın (' + S.sackN + '/10).' + (S.refill && left <= 5 ? ' Sokağa yavaş yavaş yeni şişeler gelecek.' : ''));
+      // Balon sadece önemli anlarda çıkar; her şişede küçük "+1 şişe" yazısı yeter
+      if (S.sackN >= SACK_MAX) say('Çuvalın doldu! Marketin yanındaki otomata git, şişeleri at.');
+      else if (gold) say('Altın şişe! Otomatta 20 ₺ eder.');
+      else if (S.refill && left === 5) say('Sokakta az şişe kaldı, yavaş yavaş yenileri gelecek.');
       save();
     });
 }
+const sackValue = () => S.sackGold * 20 + (S.sackN - S.sackGold) * BOTTLE_PRICE;
 // Geri dönüşüm otomatı: Hazal şişeleri çuvaldan tek tek alıp makineye atar, her şişe 5 ₺
-let vendBlink = -1e9, sackOutT0 = -1e9;
+let vendBlink = -1e9, vendAmount = 5, sackOutT0 = -1e9;
 function recycle(){
-  if (!S.sackN) return say(S.sack ? 'Çuvalında şişe yok. Önce yerdeki şişeleri topla.' : 'Burası geri dönüşüm otomatı. Şişe başı 5 ₺ veriyor. Önce "Şişe topla" butonuna bas.');
-  const n = S.sackN;
+  if (!S.sackN) return say(S.sack ? 'Çuvalında şişe yok. Önce yerdeki şişeleri topla.' : 'Burası geri dönüşüm otomatı. Şişe başı 5 ₺, altın şişe 20 ₺. Önce "Şişe topla" butonuna bas.');
+  const n = S.sackN, value = sackValue();
   reach(VEND, 'recycle', 300 + n * 800 + 200, null, () => {
-    S.sack = false; sackOutT0 = performance.now(); save(); hud();
-    say(n + ' şişe attın, ' + n * BOTTLE_PRICE + ' ₺ kazandın! Çuvalın boşaldı. Şimdi markete gir ve mama al.');
+    S.sack = false; sackOutT0 = performance.now(); save(); hud(); award('otomat');
+    say(n + ' şişe attın, ' + value + ' ₺ kazandın! Çuvalın boşaldı. Şimdi markete gir ve mama al.');
   });
-  reachA.n = n; reachA.done = 0;
+  reachA.n = n; reachA.done = 0; reachA.gold = S.sackGold;   // önce altın şişeler atılır
 }
 // Mama reyonu: kuru ya da yaş mama seçilir, sepete eklenir
 function shelf(){
@@ -210,15 +229,75 @@ function feed(s){
 }
 function giveFood(s, type){
   const c = s.c;
-  S.food[type] -= c.cost; S.hunger[c.id] = Math.max(0, S.hunger[c.id] - (type === 'yas' ? 100 : 60)); found.delete(c.id); save(); hud();
+  S.food[type] -= c.cost; S.hunger[c.id] = Math.max(0, S.hunger[c.id] - (type === 'yas' ? 100 : 60)); found.delete(c.id);
+  S.fedRound[c.id] = true; addLove(c, type === 'yas' ? 2 : 1); award('ilk-mama'); save(); hud();   // bu turda doyuruldu: tur bitene kadar acıkmaz
+  const allFed = CATS.every(k => S.fedRound[k.id]);
   reach(s.x, 'feed', 2600,
     () => { bowls.push({x:s.x + (px < s.x ? -24 : 24), t0:performance.now(), type}); sfx(440, .08); },   // kabı yere koyar
-    () => { pop(type === 'yas' ? '♥♥' : '♥', s.x, at(s.x).gy - 70); say(c.name + ' ' + (c.cost > 1 ? c.cost + ' porsiyon ' : '') + FOOD_NAME[type] + 'sını yedi, sen de onu sevdin. Mırlıyor!'); });
+    () => {
+      pop(type === 'yas' ? '♥♥' : '♥', s.x, at(s.x).gy - 70); meow(.06);
+      if (allFed){                                                 // 4/4: tur tamam, kediler yavaş yavaş yeniden acıkmaya başlar
+        S.fedRound = {}; award('tur'); save(); sfx(660, .1); setTimeout(() => sfx(880, .1), 120); setTimeout(() => sfx(1100, .14), 240);
+        say('Harika! Dört kedinin hepsini doyurdun. Bir süre sonra yeniden acıkacaklar, şişe toplamaya devam!');
+      } else say(c.name + ' ' + (c.cost > 1 ? c.cost + ' porsiyon ' : '') + FOOD_NAME[type] + 'sını yedi, sen de onu sevdin. Mırlıyor! (' + Object.keys(S.fedRound).length + '/4)');
+    });
 }
-function pet(s){ reach(s.x, 'pet', 1700, null, () => { pop('♥', s.x, at(s.x).gy - 70); say(s.c.name + ' seni sevdi.'); }); }
+function pet(s){
+  reach(s.x, 'pet', 1700, null, () => {
+    pop('♥', s.x, at(s.x).gy - 70); meow(.05);
+    const now = Date.now(), gain = now - s.petAt > 20000; s.petAt = now;   // sevmek 20 saniyede bir kalp kazandırır
+    if (gain && S.love[s.c.id] < 5){ addLove(s.c, 1); say(s.c.name + ' seni sevdi. Dostluğunuz arttı!'); }
+    else say(s.c.name + ' mırlıyor.');
+    save();
+  });
+}
+// Dostluk: 0-5 kalp. 3 kalpte kedi arada bir sana şişe getirir, 5 kalpte daha sık getirir.
+function addLove(c, n){
+  const before = S.love[c.id]; S.love[c.id] = Math.min(5, before + n);
+  if (before < 3 && S.love[c.id] >= 3){ S.giftAt[c.id] = Date.now() + 15000; setTimeout(() => say(c.name + ' seni çok sevdi! Artık arada bir sana şişe getirecek.'), 2600); }
+  if (S.love[c.id] >= 5) award('dost');
+}
+// Miyav sesi (tarayıcıda üretilir)
+function meow(vol = .05){
+  if (!S.sound) return;
+  try { AC = AC || new AudioContext(); const n = AC.currentTime, o = AC.createOscillator(), f = AC.createBiquadFilter(), g = AC.createGain(), b = 520 + Math.random() * 160;
+    o.type = 'sawtooth'; o.frequency.setValueAtTime(b, n); o.frequency.linearRampToValueAtTime(b * 1.55, n + .14); o.frequency.linearRampToValueAtTime(b * 1.05, n + .48);
+    f.type = 'bandpass'; f.Q.value = 3; f.frequency.setValueAtTime(800, n); f.frequency.linearRampToValueAtTime(1700, n + .16); f.frequency.linearRampToValueAtTime(700, n + .48);
+    g.gain.setValueAtTime(0, n); g.gain.linearRampToValueAtTime(vol, n + .05); g.gain.linearRampToValueAtTime(vol * .7, n + .32); g.gain.linearRampToValueAtTime(0, n + .52);
+    o.connect(f).connect(g).connect(AC.destination); o.start(n); o.stop(n + .55); } catch {}
+}
+// Rozetler
+const BADGES = [
+  ['ilk-sise', 'İlk şişe', 'İlk şişeni çuvala attın.'], ['otomat', 'Geri dönüşümcü', 'Şişeleri otomata attın.'],
+  ['altin', 'Altın şişe', 'Nadir bir altın şişe buldun.'], ['ilk-mama', 'Mama zamanı', 'Bir kediyi ilk kez besledin.'],
+  ['tur', 'Mahallenin kahramanı', 'Dört kedinin hepsini doyurdun.'], ['hediye', 'Kedi hediyesi', 'Bir kedi sana şişe getirdi.'],
+  ['dost', 'Can dostu', 'Bir kediyle 5 kalbe ulaştın.'], ['kumbara', 'Kumbara', 'Otomattan toplam 100 ₺ kazandın.'],
+  ['gece', 'Gece kuşu', 'Gece vakti sokakta dolaştın.']];
+const MEDAL = (on = true) => `<svg viewBox="0 0 40 40" aria-hidden="true"><path d="M13 2h6l3 12h-6zM27 2h-6l-3 12h6z" fill="${on ? '#c8603a' : '#aaa'}"/>
+  <circle cx="20" cy="25" r="12" fill="${on ? '#f2b84b' : '#ccc'}" stroke="${on ? '#b5832a' : '#999'}" stroke-width="2"/>
+  <path d="M20 18l2.2 4.5 5 .7-3.6 3.5.9 5-4.5-2.4-4.5 2.4.9-5-3.6-3.5 5-.7z" fill="${on ? '#fff8ea' : '#eee'}"/></svg>`;
+const toasts = [];
+function award(id){
+  if (S.badges[id]) return;
+  S.badges[id] = Date.now(); save(); hud();
+  const b = BADGES.find(x => x[0] === id); toasts.push(b);
+  if (toasts.length === 1) showToast();
+}
+function showToast(){
+  const b = toasts[0]; if (!b) return;
+  $('toast').innerHTML = MEDAL() + `<div><b>Yeni rozet: ${b[1]}</b><small>${b[2]}</small></div>`; $('toast').classList.add('show');
+  sfx(784, .08); setTimeout(() => sfx(1047, .12), 110);
+  setTimeout(() => { $('toast').classList.remove('show'); setTimeout(() => { toasts.shift(); showToast(); }, 400); }, 3200);
+}
+function showBadges(){
+  $('badgeCount').textContent = '(' + Object.keys(S.badges).length + '/' + BADGES.length + ')';
+  $('badgeList').innerHTML = BADGES.map(b => `<li class="${S.badges[b[0]] ? '' : 'off'}">${MEDAL(!!S.badges[b[0]])}<div><b>${b[1]}</b><small>${b[2]}</small></div></li>`).join('');
+  $('badges').hidden = false; $('badgesOk').focus();
+}
 // Küçük ses efekti
 let AC = null;
 function sfx(f, d){
+  if (!S.sound) return;
   try { AC = AC || new AudioContext(); const o = AC.createOscillator(), g = AC.createGain(), n = AC.currentTime;
     o.type = 'triangle'; o.frequency.setValueAtTime(f, n); o.frequency.exponentialRampToValueAtTime(f * 1.5, n + d);
     g.gain.setValueAtTime(.08, n); g.gain.exponentialRampToValueAtTime(.001, n + d + .08);
@@ -269,22 +348,56 @@ function renderQuests(){
 // 6) ZAMAN: kediler acıkır, şişeler azalınca yenilenir
 let nextRefill = 0, hungerTick = 0;   // şişeler 5'e inince 6-10 saniyede bir yeni şişe çıkar
 setInterval(() => {
-  if (++hungerTick % 3 === 0) CATS.forEach(c => { S.hunger[c.id] = Math.min(100, S.hunger[c.id] + c.rate); });
+  S.clock = (S.clock + 5) % 1440; updateClock();                    // 1 saniye = oyunda 5 dakika (bir gün ~5 dakika)
+  const now = Date.now();
+  CS.forEach(k => {                                                // can dostları arada bir yanına şişe bırakır
+    const c = k.c;
+    if (S.love[c.id] >= 3 && !isSad(c) && !S.gifts.some(g => g.cat === c.id) && now >= (S.giftAt[c.id] || 0)){
+      const side = Math.random() < .5 ? -1 : 1;
+      S.gifts.push({x:k.x + side * 62, g:Math.random() < .25 ? 2 : 1, cat:c.id, seen:false});
+      S.giftAt[c.id] = now + (S.love[c.id] >= 5 ? 40000 : 70000) + Math.random() * 20000; renderBottles();
+    }
+  });
+  // Acıkma: bu turda doyurulan kedi, dört kedi de doyana kadar tok kalır. Diğerleri her 3 saniyede biraz acıkır (eskisinin yarısı hızda).
+  if (++hungerTick % 3 === 0) CATS.forEach(c => { if (!S.fedRound[c.id]) S.hunger[c.id] = Math.min(100, S.hunger[c.id] + c.rate / 2); });
   if (S.refill && Date.now() >= nextRefill){
     nextRefill = Date.now() + 6000 + Math.random() * 4000;
     const miss = S.bottles.map((b, i) => b ? -1 : i).filter(i => i >= 0 && !(scr === 'street' && Math.abs(SLOTS[i] - px) < 60));
-    if (miss.length) S.bottles[miss[Math.floor(Math.random() * miss.length)]] = 1;
+    if (miss.length) S.bottles[miss[Math.floor(Math.random() * miss.length)]] = Math.random() < .12 ? 2 : 1;   // %12 ihtimalle altın şişe
     if (S.bottles.every(b => b)) S.refill = false;
     renderBottles();
   }
   save();
 }, 1000);
 
+// Gün ışığı: saate göre sahnenin üstüne renk (sabah turuncu, öğlen yok, akşam turuncu, gece lacivert)
+const TINT = [[0, 40, 50, 110, .55], [5, 40, 50, 110, .55], [6.5, 255, 175, 125, .22], [8, 255, 255, 255, 0], [16.5, 255, 255, 255, 0],
+  [18.5, 255, 130, 60, .4], [20, 95, 70, 140, .48], [21, 40, 50, 110, .55], [24, 40, 50, 110, .55]];
+function tintAt(h){
+  for (let i = 1; i < TINT.length; i++) if (h <= TINT[i][0]){
+    const a = TINT[i - 1], b = TINT[i], k = (h - a[0]) / (b[0] - a[0]), m = j => a[j] + (b[j] - a[j]) * k;
+    return {c:`rgb(${m(1) | 0},${m(2) | 0},${m(3) | 0})`, a:m(4)};
+  }
+  return {c:'#fff', a:0};
+}
+const hour = () => S.clock / 60, isNight = () => hour() >= 20.5 || hour() < 5.5;
+let clockNight = null;
+function updateClock(){
+  const m = Math.floor(S.clock / 5) * 5;
+  setText('clock', String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'));
+  const night = hour() >= 19.5 || hour() < 6;
+  if (night !== clockNight){ clockNight = night;
+    $('clockIcon').innerHTML = night ? '<path d="M13 3a7.5 7.5 0 1 0 4 12.5A6 6 0 0 1 13 3z" fill="#e9e2c8" stroke="#8a7d5a" stroke-width="1"/>'
+      : '<circle cx="10" cy="10" r="4.5" fill="#f2b84b"/><g stroke="#e0962a" stroke-width="1.6" stroke-linecap="round"><path d="M10 1.5v2.5M10 16v2.5M1.5 10h2.5M16 10h2.5M4 4l1.8 1.8M14.2 14.2L16 16M4 16l1.8-1.8M14.2 5.8L16 4"/></g>'; }
+}
+
 // 7) ÇİZİM
 const FONT = 'font-family="Fredoka,sans-serif"';
 const SHADOW = (rx, ry = 5) => `<ellipse rx="${rx}" ry="${ry}" fill="#1a0f08" opacity=".35" filter="url(#soft)"/>`;
-const BOTTLE_SHAPE = `<path d="M-5 -3h10v-14a4 4 0 0 0-3-4v-6h-4v6a4 4 0 0 0-3 4z" fill="#4f9a6a" fill-opacity=".85"/>
-  <rect x="-2.5" y="-29" width="5" height="3" rx="1" fill="#2f6b45"/><rect x="-3" y="-16" width="1.8" height="10" rx=".9" fill="#fff" opacity=".7"/>`;
+const BOTTLE = (gold, quiet) => `<path d="M-5 -3h10v-14a4 4 0 0 0-3-4v-6h-4v6a4 4 0 0 0-3 4z" fill="${gold ? '#e3ad2f' : '#4f9a6a'}" fill-opacity="${gold ? .95 : .85}"${gold ? ' stroke="#8a5f12" stroke-width=".6"' : ''}/>
+  <rect x="-2.5" y="-29" width="5" height="3" rx="1" fill="${gold ? '#9a6a14' : '#2f6b45'}"/><rect x="-3" y="-16" width="1.8" height="10" rx=".9" fill="#fff" opacity=".7"/>
+  ${gold && !quiet ? '<path class="twinkle" d="M7-27l1.4 3.2 3.2 1.4-3.2 1.4-1.4 3.2-1.4-3.2-3.2-1.4 3.2-1.4z" fill="#fff6c8"/><path class="twinkle" style="animation-delay:.7s" d="M-7-12l1 2.2 2.2 1-2.2 1-1 2.2-1-2.2-2.2-1 2.2-1z" fill="#fff6c8"/>' : ''}`;
+const BOTTLE_SHAPE = BOTTLE(false);
 // Geri dönüşüm otomatı (zemin ortası 0,0)
 const VENDING = `<ellipse rx="30" ry="5" fill="#1a0f08" opacity=".35" filter="url(#soft)"/>
   <rect x="-25" y="-98" width="50" height="98" rx="6" fill="#3f7f6e" stroke="#2b1d14" stroke-width="1.6"/>
@@ -317,16 +430,21 @@ const BK = 13.6;   // şişenin karakter resmindeki büyüklüğü
 const HUM = `<g id="hum">${SHADOW(18, 4)}<g id="hf"><svg id="hz" viewBox="0 0 460 1360" overflow="visible">
   <g id="hz-all">
     <g id="hz-lr"><g id="hz-tr">${H_IMG('thigh-r')}<g id="hz-kr">${H_IMG('shin-r')}</g></g></g>
-    <g id="hz-up1"><g id="hz-af">${H_IMG('arm-far')}<g id="hz-held" opacity="0"><g transform="translate(425,1136) scale(${BK})">${BOTTLE_SHAPE}</g></g></g>${H_IMG('body')}</g>
+    <g id="hz-up1"><g id="hz-af">${H_IMG('arm-far')}<g id="hz-held" opacity="0"><g transform="translate(425,1136) scale(${BK})"><g id="hh-g">${BOTTLE(false)}</g><g id="hh-y" display="none">${BOTTLE(true, true)}</g></g></g></g>${H_IMG('body')}</g>
     <g id="hz-ll"><g id="hz-tl">${H_IMG('thigh-l')}<g id="hz-kl">${H_IMG('shin-l')}</g></g></g>
-    <g id="hz-up2"><g id="hz-an">${H_IMG('arm-near')}</g><g id="hz-drop" opacity="0">${BOTTLE_SHAPE}</g><g id="hz-sackall">${SACK}</g></g>
+    <g id="hz-up2"><g id="hz-an">${H_IMG('arm-near')}</g><g id="hz-drop" opacity="0"><g id="hd-g">${BOTTLE(false)}</g><g id="hd-y" display="none">${BOTTLE(true, true)}</g></g><g id="hz-sackall">${SACK}</g></g>
   </g></svg></g></g>`;
 const ICON_HUNGRY = `<g><path d="M-15 -13h30a5 5 0 0 1 5 5v10a5 5 0 0 1-5 5H4l-4 6-4-6h-11a5 5 0 0 1-5-5v-10a5 5 0 0 1 5-5z" fill="#f4e7cf" stroke="#3a2618" stroke-width="1.2"/>
   <path d="M-9 -3c4-5 11-5 14 0c-3 5-10 5-14 0zM5 -3l6-4v8z" fill="#1d4e9e"/><circle cx="-5" cy="-4" r="1" fill="#fff"/></g>`;
+const ICON_SLEEP = `<text x="-6" y="2" font-size="12" font-weight="700" fill="#f4e7cf" stroke="#3a2618" stroke-width="2.5" paint-order="stroke" font-family="Fredoka,sans-serif">z<tspan dy="-6" font-size="9">z</tspan></text>`;
+// Dostluk kalpleri (0-5)
+const HEARTS = n => `<rect x="-22" y="-7" width="44" height="12" rx="6" fill="#fff8ea" opacity=".9"/>` + [0, 1, 2, 3, 4].map(i =>
+  `<path transform="translate(${-16 + i * 8},-1) scale(.28)" d="M0 6c-8-6-12-9-12-14a6 6 0 0 1 12-2a6 6 0 0 1 12 2c0 5-4 8-12 14z" fill="${i < n ? '#c8603a' : 'none'}" stroke="#c8603a" stroke-width="3"/>`).join('');
 const ICON_HAPPY = `<path d="M0 6c-8-6-12-9-12-14a6 6 0 0 1 12-2a6 6 0 0 1 12 2c0 5-4 8-12 14z" fill="#c8603a" stroke="#fff" stroke-width="1.5"/>`;
-const fs = () => Math.min(22, Math.max(12, 640 * 12 / ($('stage').getBoundingClientRect().width || 640))) / ZM;
+const fs = () => Math.min(22, Math.max(6, 14 / pxPerUnit()));   // yazılar ekranda ~14 piksel görünsün
 
 function renderScr(){
+  fitView();
   const W = WORLDS[scr], g = G(scr), f = W.blend / g.pw;
   $('bg').innerHTML = `<defs><linearGradient id="fadeG-${scr}"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset="${f}" stop-color="#fff"/></linearGradient>
     <mask id="fadeL-${scr}" maskContentUnits="objectBoundingBox"><rect width="1" height="1" fill="url(#fadeG-${scr})"/></mask></defs>
@@ -335,18 +453,21 @@ function renderScr(){
     + (scr === 'street' ? `<g transform="translate(${VEND},${at(VEND).gy})">${VENDING}</g>` : '')
     + (scr === 'market' ? `<g transform="translate(${IN.mExit},64)"><rect x="-26" y="-11" width="52" height="20" rx="3" fill="#2f7a3e" stroke="#fff" stroke-width="1.5"/>
       <text y="4" text-anchor="middle" font-size="11" font-weight="700" fill="#fff" ${FONT}>ÇIKIŞ</text></g>` : '');
-  $('cats').innerHTML = scr !== 'street' ? '' : CS.map(s => { s.mood = null; const id = s.c.id; return `<g id="cat-${id}"><g id="csh-${id}">${SHADOW(20)}</g>
-    <g id="cf-${id}"><g id="cs-${id}"><svg id="cv-${id}" preserveAspectRatio="xMidYMax meet"><image id="ci-${id}"/></svg></g></g><g id="ct-${id}"></g></g>`; }).join('');
+  CS.forEach(s => { s.mood = null; s.icon = null; s.loveDrawn = -1; });
+  $('cats').innerHTML = scr !== 'street' ? '' : CS.map(s => { const id = s.c.id; return `<g id="cat-${id}"><g id="csh-${id}">${SHADOW(20)}</g>
+    <g id="cf-${id}"><g id="cs-${id}"><svg id="cv-${id}" preserveAspectRatio="xMidYMax meet"><image id="ci-${id}"/></svg></g></g><g id="ct-${id}"></g><g id="cl-${id}" opacity="0"></g></g>`; }).join('');
   promptKey = undefined; shown = null; renderBottles(); drawBubble();
 }
 let shown = null;
 function renderBottles(){
-  const list = scr !== 'street' ? [] : SLOTS.map((x, i) => S.bottles[i] ? i : -1).filter(i => i >= 0), key = scr + list.join(',');
+  const list = scr !== 'street' ? [] : [...SLOTS.map((x, i) => S.bottles[i] ? {k:'s' + i + '-' + S.bottles[i], x, gold:S.bottles[i] === 2} : null).filter(Boolean),
+    ...S.gifts.map(g => ({k:'g' + Math.round(g.x) + '-' + g.g, x:g.x, gold:g.g === 2}))];
+  const key = scr + list.map(b => b.k).join(',');
   if (shown && shown.key === key) return;
-  const fresh = shown && shown.scr === scr ? list.filter(i => !shown.set.has(i)) : [];   // yeni çıkan şişe parlayarak belirir
-  $('bt').innerHTML = list.map(i => `<g transform="translate(${SLOTS[i]},${at(SLOTS[i]).gy})">${SHADOW(7, 2.2)}<g class="${fresh.includes(i) ? 'newbottle' : ''}">${BOTTLE_SHAPE}</g>
-    ${fresh.includes(i) ? '<path class="spark" d="M0 -44l3 7 7 3-7 3-3 7-3-7-7-3 7-3z" fill="#fff6c8"/>' : ''}</g>`).join('');
-  shown = {key, scr, set:new Set(list)};
+  const isNew = b => shown && shown.scr === scr && !shown.set.has(b.k);   // yeni çıkan şişe parlayarak belirir
+  $('bt').innerHTML = list.map(b => `<g transform="translate(${b.x},${at(b.x).gy})">${SHADOW(7, 2.2)}<g class="${isNew(b) ? 'newbottle' : ''}">${BOTTLE(b.gold)}</g>
+    ${isNew(b) ? '<path class="spark" d="M0 -44l3 7 7 3-7 3-3 7-3-7-7-3 7-3z" fill="#fff6c8"/>' : ''}</g>`).join('');
+  shown = {key, scr, set:new Set(list.map(b => b.k))};
 }
 function setCatLook(s, sad){
   const c = s.c, name = (sad ? c.img.sad : c.img.happy).split('/').pop().replace('.webp', '');
@@ -355,7 +476,6 @@ function setCatLook(s, sad){
   v.setAttribute('x', -W / 2); v.setAttribute('y', -H); v.setAttribute('width', W); v.setAttribute('height', H);
   im.setAttribute('href', sad ? c.img.sad : c.img.happy);
   $('csh-' + c.id).innerHTML = SHADOW(W * .4);
-  $('ct-' + c.id).innerHTML = sad ? ICON_HUNGRY : ICON_HAPPY;
   s.h = H;
 }
 function wrap(t, n){
@@ -367,7 +487,7 @@ const esc = t => t.replace(/&/g, '&amp;').replace(/</g, '&lt;');
 function drawBubble(){
   const b = $('bubble'); if (!b) return;
   if (!bubble){ b.innerHTML = ''; return; }
-  const f = fs(), lines = wrap(bubble.t, f > 15 ? 26 : 34);
+  const f = fs(), lines = wrap(bubble.t, Math.max(16, Math.min(34, Math.floor(viewW() * .62 / (f * .55)))));
   b.innerHTML = `<rect id="bb-r" rx="10" fill="#fff8ea" stroke="#3a2618" stroke-width="1.5"/><path id="bb-t" fill="#fff8ea" stroke="#3a2618" stroke-width="1.5" stroke-linejoin="round"/>
     <text id="bb-x" font-size="${f}" fill="#3a2618" ${FONT}>${lines.map((l, i) => `<tspan x="0" dy="${i ? 1.25 : 0}em">${esc(l)}</tspan>`).join('')}</text>`;
   const bb = $('bb-x').getBBox(), pad = f * .6;
@@ -377,10 +497,10 @@ function drawBubble(){
 }
 let promptKey = null;
 function drawPrompt(o){
-  const key = o ? o.label + '|' + o.x : null;
+  const key = o ? o.label + '|' + o.x + '|' + (o.small ? 1 : 0) : null;
   if (key === promptKey) return; promptKey = key;
   const p = $('prompt'); if (!o){ p.innerHTML = ''; return; }
-  const f = fs(), k = f / 12;
+  const f = fs(), k = f / 12 * (o.small ? .7 : 1);   // şişe etiketi daha küçük
   p.innerHTML = `<g id="pk"><g transform="scale(${k})"><rect id="pl-r" x="8" y="-10" height="20" rx="6" fill="#fff8ea" stroke="#3a2618" stroke-width="1.5"/>
     <text id="pl-x" x="22" y="4.3" font-size="12" font-weight="500" fill="#3a2618" ${FONT}>${esc(o.label)}</text>
     <rect x="-14" y="-14" width="28" height="28" rx="7" fill="#f2b84b" stroke="#3a2618" stroke-width="2"/>
@@ -404,12 +524,13 @@ function poseHazal(p){
 }
 
 // 9) OYUN DÖNGÜSÜ
-let last = 0;
+let last = 0, nextBird = 4000;
+const birds = [];
 const ease = x => x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x);
 function frame(t){
   const dt = Math.min(.05, (t - last) / 1000); last = t;
   const L = keys.has('ArrowLeft') || keys.has('a'), R = keys.has('ArrowRight') || keys.has('d');
-  let moving = L !== R && t > lock && !fading && !introOpen() && !choiceOpen(), speed = 120;
+  let moving = L !== R && t > lock && !fading && !introOpen() && !choiceOpen() && $('badges').hidden, speed = 120;
   if (moving){ dir = R ? 1 : -1; px = Math.max(24, Math.min(WW() - 24, px + dir * speed * dt)); }
   let fadeOut = 1, inScale = 1;
   if (enterA){                                            // kapıya yürü, içeri gir
@@ -441,11 +562,13 @@ function frame(t){
       const k = (e - 300) / 800, idx = Math.floor(k), sub = k - idx;
       af = -4;
       if (k >= 0 && idx < Rr.n){
-        held = sub > .15 && sub < .62 ? 1 : 0;
+        held = sub > .15 && sub < .62 ? 1 : 0; heldGold = idx < Rr.gold;
         af = sub < .2 ? -4 + 6 * Math.sin(sub / .2 * Math.PI) : sub < .55 ? -4 - 74 * ease((sub - .2) / .35) : sub < .7 ? -78 : -78 + 74 * ease((sub - .7) / .3);
         if (sub >= .6 && Rr.done <= idx){
-          Rr.done = idx + 1; S.sackN--; S.money += BOTTLE_PRICE; vendBlink = t; hud(); save();
-          pop('+5 ₺', VEND, at(VEND).gy - 108); sfx(990, .07); setTimeout(() => sfx(1320, .06), 70);
+          const g = idx < Rr.gold, amount = g ? 20 : BOTTLE_PRICE;
+          Rr.done = idx + 1; S.sackN--; if (g) S.sackGold--; S.money += amount; S.earned += amount; vendBlink = t; vendAmount = amount; hud(); save();
+          pop('+' + amount + ' ₺', VEND, at(VEND).gy - 108); sfx(990, .07); setTimeout(() => sfx(1320, .06), 70);
+          if (S.earned >= 100) award('kumbara');
         }
       }
       if (!Rr.dropped && e >= 300 + Rr.n * 800){ Rr.dropped = true; Rr.onDrop && Rr.onDrop(); }
@@ -487,6 +610,7 @@ function frame(t){
   $('hf').setAttribute('transform', `translate(0,${bob - (1 - inScale) * 30}) scale(${dir * inScale},${inScale})`);
   poseHazal(P);
   $('hz-held').setAttribute('opacity', held);
+  if (heldGold !== lastHeldGold){ lastHeldGold = heldGold; ['hh', 'hd'].forEach(p => { $(p + '-g').setAttribute('display', heldGold ? 'none' : 'inline'); $(p + '-y').setAttribute('display', heldGold ? 'inline' : 'none'); }); }
   $('hz-drop').setAttribute('opacity', drop < 0 ? 0 : 1);
   if (drop >= 0) $('hz-drop').setAttribute('transform', `rotate(-4,400,360) translate(425,${1136 + drop * 240}) scale(${BK})`);
   // Çuval: "Şişe topla" ile belirir, şişe sayısına göre şişer, otomatta boşalınca küçülüp kaybolur
@@ -496,7 +620,7 @@ function frame(t){
   $('hz-sackall').setAttribute('opacity', S.sack ? Math.min(1, sk * 2) : 1 - out);
   $('hz-sackall').setAttribute('transform', `translate(400,770) scale(${sk * ov}) translate(-400,-770)`);
   $('hz-sack').setAttribute('transform', `translate(440,880) scale(${fill * (1 + bump * .1)},${fill * (1 - bump * .06)}) translate(-440,-880)`);
-  if (scr === 'street' && $('vend-scr')) setText('vend-scr', t - vendBlink < 450 ? '+5 ₺' : '5 ₺');
+  if (scr === 'street' && $('vend-scr')) setText('vend-scr', t - vendBlink < 450 ? '+' + vendAmount + ' ₺' : '5 ₺');
 
   if (scr === 'street') CS.forEach(s => {                 // kediler yerinde oturur, Hazal yaklaşınca ona döner
     const c = s.c, sad = isSad(c), g = at(s.x).gy;
@@ -505,11 +629,40 @@ function frame(t){
     $('cat-' + c.id).setAttribute('transform', `translate(${s.x},${g})`);
     $('cf-' + c.id).setAttribute('transform', `scale(${s.dir},1)`);
     $('cs-' + c.id).setAttribute('transform', `scale(1,${1 + Math.sin(t / 500 + s.x) * .025})`);
-    $('ct-' + c.id).setAttribute('transform', `translate(0,${-s.h - 14 + Math.sin(t / 300) * 2})`);
+    // Başının üstü: aç ise balık, tok ise kalp, gece tok ise uyuyor (zz)
+    const icon = sad ? 'h' : isNight() ? 'z' : 'l';
+    if (s.icon !== icon){ s.icon = icon; $('ct-' + c.id).innerHTML = icon === 'h' ? ICON_HUNGRY : icon === 'z' ? ICON_SLEEP : ICON_HAPPY; }
+    $('ct-' + c.id).setAttribute('transform', `translate(0,${-s.h - 14 + Math.sin(t / (icon === 'z' ? 700 : 300)) * 2})`);
+    // Dostluk kalpleri: Hazal yaklaşınca görünür
+    const dist = Math.abs(s.x - px);
+    if (s.loveDrawn !== S.love[c.id]){ s.loveDrawn = S.love[c.id]; $('cl-' + c.id).innerHTML = HEARTS(S.love[c.id]); }
+    $('cl-' + c.id).setAttribute('opacity', dist < 150 ? 1 : 0);
+    $('cl-' + c.id).setAttribute('transform', `translate(0,${-s.h - 36})`);
+    // Aç kedi Hazal yakındayken arada bir miyavlar
+    if (sad && dist < 120 && !reachA && t > s.meowAt){
+      if (s.meowAt) { pop('Miyav!', s.x, g - s.h - 44, true); meow(.03); }
+      s.meowAt = t + 4500 + Math.random() * 4000;
+    }
     if (sad && !found.has(c.id) && Math.abs(s.x - px) < 70){
        found.add(c.id); say(c.acc + ' buldun! ' + (c.cost > 1 ? c.name + ' çok aç, ' + c.cost + ' porsiyon yer. ' : '') + (['kuru', 'yas'].some(k => S.food[k] >= c.cost) ? "E'ye basıp mamasını ver." : 'Yeterli maman yok, markete git.'));
     }
   });
+  if (scr === 'street') S.gifts.forEach(gf => {                 // kedinin bıraktığı şişeyi görünce
+    if (!gf.seen && Math.abs(gf.x - px) < 150){ gf.seen = true; const c = CATS.find(k => k.id === gf.cat);
+      say(c.name + ' sana bir ' + (gf.g === 2 ? 'altın ' : '') + 'şişe getirmiş! Ne tatlı.'); meow(.05); award('hediye'); save(); }
+  });
+  if (scr === 'street' && isNight()) award('gece');
+  // Gün ışığı rengi ve martılar
+  const ti = tintAt(hour()), tr = $('tint');
+  tr.setAttribute('x', camX); tr.setAttribute('y', viewTop()); tr.setAttribute('width', viewW()); tr.setAttribute('height', view.h);
+  tr.setAttribute('fill', ti.c); tr.setAttribute('fill-opacity', (ti.a * (scr === 'street' ? 1 : .35)).toFixed(3));
+  if (scr === 'street' && hour() > 6 && hour() < 19.5 && t > nextBird){
+    nextBird = t + 9000 + Math.random() * 9000; const d = Math.random() < .5 ? 1 : -1;
+    birds.push({x:d > 0 ? camX - 20 : camX + viewW() + 20, y:viewTop() + hdrUnits() + 8 + Math.random() * 40, d, sp:30 + Math.random() * 18, ph:Math.random() * 6, n:1 + (Math.random() * 3 | 0)});
+  }
+  birds.forEach(b => { b.x += b.d * b.sp * dt; });
+  while (birds.length && (birds[0].x < camX - 80 || birds[0].x > camX + viewW() + 80 || scr !== 'street')) birds.shift();
+  $('birds').innerHTML = birds.map(b => Array.from({length:b.n}, (_, i) => { const w = 2.5 + 3 * Math.sin(t / 110 + b.ph + i); return `<path transform="translate(${b.x - b.d * i * 14},${b.y + i * 6})" d="M-7 0Q-3.5 ${-w} 0 0Q3.5 ${-w} 7 0" stroke="#3a2618" stroke-width="1.3" fill="none" stroke-linecap="round" opacity=".75"/>`; }).join('')).join('');
   while (bowls.length && t - bowls[0].t0 > 7000) bowls.shift();
   $('bowls').innerHTML = scr === 'market' ? left.map(l => `<g transform="translate(${l.x},${at(l.x).gy})">${FOODBAG(l.type)}</g>`).join('') : scr !== 'street' ? '' : bowls.map(b => `<g transform="translate(${b.x},${at(b.x).gy})" opacity="${Math.min(1, (7000 - (t - b.t0)) / 600)}">${BOWL(b.type)}</g>`).join('');
 
@@ -519,7 +672,7 @@ function frame(t){
 
   if (bubble && t - bubble.t0 > 4500){ bubble = null; drawBubble(); }
   if (bubble && bubble.w){
-    const top = sc.gy - Hh - 14, bx = Math.max(camX + 6, Math.min(camX + viewW() - bubble.w - 6, px - bubble.w / 2)), by = Math.max(viewTop() + 6, top - bubble.h);
+    const top = sc.gy - Hh - 14, bx = Math.max(camX + 6, Math.min(camX + viewW() - bubble.w - 6, px - bubble.w / 2)), by = Math.max(viewTop() + hdrUnits(), top - bubble.h);
     const a = Math.min(1, (t - bubble.t0) / 150, (4500 - (t - bubble.t0)) / 300);
     $('bubble').setAttribute('transform', `translate(${bx},${by})`); $('bubble').setAttribute('opacity', a);
     const tx = Math.max(14, Math.min(bubble.w - 14, px - bx));
@@ -527,7 +680,7 @@ function frame(t){
   }
   renderQuests();
   while (fx.length && t - fx[0].t0 > 1200) fx.shift();
-  $('fx').innerHTML = fx.map(f => `<text x="${f.x}" y="${f.y - (t - f.t0) / 20}" text-anchor="middle" font-size="18" font-weight="600" fill="#f2b84b" stroke="#3a2618" stroke-width="3" paint-order="stroke" opacity="${1 - (t - f.t0) / 1200}" ${FONT}>${f.txt}</text>`).join('');
+  $('fx').innerHTML = fx.map(f => `<text x="${f.x}" y="${f.y - (t - f.t0) / 20}" text-anchor="middle" font-size="${f.small ? 12 : 18}" font-weight="600" fill="#f2b84b" stroke="#3a2618" stroke-width="3" paint-order="stroke" opacity="${1 - (t - f.t0) / 1200}" ${FONT}>${f.txt}</text>`).join('');
   requestAnimationFrame(frame);
 }
 
@@ -536,7 +689,8 @@ const SLIDES = [
   'Bu <b>Hazal</b>. İstanbul\'un eski bir mahallesinde, cumbalı bir evde yaşıyor.',
   'Hazal sokak kedilerini çok seviyor. Mahallede dört dostu var: <b>Tarçın</b>, <b>Gece</b>, <b>Pamuk</b> ve <b>Mozaik</b>.',
   'Ama bugün Hazal\'ın cebinde hiç para yok ve kediler çok aç.',
-  'Sokaktaki şişeleri çuvalına topla, marketin yanındaki otomata at: şişe başı 5 ₺! Markette kuru ya da yaş mama al ve kedileri besle.<span class="keys only-fine"><kbd>←</kbd><kbd>→</kbd> yürü <kbd>E</kbd> etkileşim</span><span class="keys only-coarse"><kbd>◀</kbd><kbd>▶</kbd> yürü <kbd>E</kbd> etkileşim</span>'
+  'Sokaktaki şişeleri çuvalına topla, marketin yanındaki otomata at: şişe başı 5 ₺, nadir <b>altın şişe</b> 20 ₺! Markette mama al, kedileri besle.',
+  'Kedileri besledikçe ve sevdikçe dostluğunuz artar. <b>3 kalbe</b> ulaşan kedi sana arada bir şişe getirir. Gün akşama döner, gece kediler uyur. Rozetleri topla!<span class="keys only-fine"><kbd>←</kbd><kbd>→</kbd> yürü <kbd>E</kbd> etkileşim <kbd>F</kbd> tam ekran</span><span class="keys only-coarse"><kbd>◀</kbd><kbd>▶</kbd> yürü <kbd>E</kbd> etkileşim</span>'
 ];
 let slide = 0;
 const introOpen = () => !$('intro').hidden;
@@ -563,12 +717,31 @@ $('questBtn').addEventListener('click', e => { startBottles(); e.currentTarget.b
 const menu = open => { $('menu').hidden = !open; $('menuBtn').setAttribute('aria-expanded', open); };
 $('menuBtn').addEventListener('click', e => { e.stopPropagation(); menu($('menu').hidden); });
 addEventListener('click', e => { if (!e.target.closest('.menu')) menu(false); });
-$('help').addEventListener('click', () => { menu(false); showIntro(SLIDES.length - 1); });
+$('help').addEventListener('click', () => { menu(false); showIntro(SLIDES.length - 2); });
+$('badgesBtn').addEventListener('click', () => { menu(false); showBadges(); });
+$('badgesOk').addEventListener('click', () => { $('badges').hidden = true; });
+$('soundBtn').addEventListener('click', () => { S.sound = !S.sound; save(); hud(); if (S.sound) meow(.05); });
+// Görev kutusu: başlığa basınca katlanır (telefonda ilk açılışta katlı)
+function setQuestCollapsed(c){ document.querySelector('.quest').classList.toggle('collapsed', c); $('qToggle').setAttribute('aria-expanded', !c); }
+setQuestCollapsed(S.qCollapsed ?? (innerWidth < 760 || innerHeight < 500));
+// Görev kutusu hep üst şeridin hemen altında dursun (şerit telefonda iki satır olabilir)
+const placeQuest = () => { document.querySelector('.quest').style.top = (document.querySelector('.top').offsetHeight + 2) + 'px'; };
+if (window.ResizeObserver) new ResizeObserver(placeQuest).observe(document.querySelector('.top')); placeQuest();
+$('qToggle').addEventListener('click', () => { S.qCollapsed = !document.querySelector('.quest').classList.contains('collapsed'); setQuestCollapsed(S.qCollapsed); save(); });
+// Tam ekran butonu (F tuşu da çalışır)
+const fsEl = () => document.fullscreenElement || document.webkitFullscreenElement;
+function toggleFS(){
+  const d = document, e = d.documentElement;
+  try { if (fsEl()) (d.exitFullscreen || d.webkitExitFullscreen).call(d); else (e.requestFullscreen || e.webkitRequestFullscreen).call(e); } catch {}
+}
+if (!(document.fullscreenEnabled || document.webkitFullscreenEnabled)) $('fsBtn').hidden = true;
+$('fsBtn').addEventListener('click', e => { toggleFS(); e.currentTarget.blur(); });
 $('reset').addEventListener('click', () => { menu(false); if (confirm('Oyun sıfırlansın mı? Paran, maman ve kedilerin durumu silinecek.')) reset(); });
 
 // 11) GİRDİ
 const keyOf = e => e.key.length === 1 ? e.key.toLowerCase() : e.key;
 addEventListener('keydown', e => {
+  if (!$('badges').hidden){ if (e.key === 'Escape' || e.key === 'Enter'){ e.preventDefault(); $('badges').hidden = true; } return; }
   if (introOpen()){ if (!e.repeat && (e.key === 'Enter' || e.key === ' ' || e.key === 'ArrowRight' || keyOf(e) === 'e')){ e.preventDefault(); nextSlide(); } return; }
   if (choiceOpen()){
     const n = parseInt(e.key, 10);
@@ -580,6 +753,7 @@ addEventListener('keydown', e => {
   const k = keyOf(e);
   if (['ArrowLeft', 'ArrowRight', ' '].includes(e.key)) e.preventDefault();
   if (k === 'e' || k === ' ') return e.repeat ? 0 : act();
+  if (k === 'f') return e.repeat ? 0 : toggleFS();
   keys.add(k);
 });
 addEventListener('keyup', e => keys.delete(keyOf(e)));
@@ -588,10 +762,10 @@ document.querySelectorAll('#pad button').forEach(b => {
   b.addEventListener('pointerdown', e => { e.preventDefault(); if (introOpen()) return nextSlide(); if (choiceOpen()) return; k === 'act' ? act() : keys.add(k); });
   ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => b.addEventListener(ev, () => keys.delete(k)));
 });
-addEventListener('resize', () => { applyZoom(); promptKey = undefined; drawBubble(); });
+addEventListener('resize', () => { fitView(); camX = camTarget(); promptKey = undefined; drawBubble(); });
 
 $('stage').innerHTML = `<defs><filter id="soft" x="-50%" y="-200%" width="200%" height="500%"><feGaussianBlur stdDeviation="3"/></filter></defs>
-  <g id="world"><g id="bg"></g><g id="bt"></g><g id="bowls"></g><g id="cats"></g>${HUM}<g id="fx"></g><g id="prompt"></g><g id="bubble"></g></g>`;
+  <g id="world"><g id="bg"></g><g id="birds"></g><g id="bt"></g><g id="bowls"></g><g id="cats"></g>${HUM}<rect id="tint" fill="#fff" fill-opacity="0"/><g id="fx"></g><g id="prompt"></g><g id="bubble"></g></g>`;
 // Yükleme ekranı: bütün görseller inip hazır olana kadar ilerleme çubuğu
 const ALL_IMAGES = [...Object.values(WORLDS).flatMap(w => w.panels).map(p => PLACES + p.img + '.webp'), ...CATS.flatMap(c => [c.img.sad, c.img.happy]),
   ...['thigh-l', 'shin-l', 'thigh-r', 'shin-r', 'arm-near', 'arm-far', 'body', 'front'].map(n => HZ + 'hazal-' + n + '.webp')];
@@ -601,7 +775,7 @@ Promise.all(ALL_IMAGES.map(src => new Promise(ok => {
     loaded++; $('loadBar').style.width = Math.round(loaded / ALL_IMAGES.length * 100) + '%'; ok(); }); };
   im.src = src;
 }))).then(() => { $('loading').classList.add('done'); setTimeout(() => $('loading').remove(), 400); });
-applyZoom(); hud(); renderScr();
+hud(); updateClock(); renderScr();
 if (!S.intro) showIntro(0); else say('Tekrar hoş geldin! Görevlere bak ve kaldığın yerden devam et.');
 if (document.fonts) document.fonts.ready.then(() => { promptKey = undefined; drawBubble(); });
 requestAnimationFrame(frame);
