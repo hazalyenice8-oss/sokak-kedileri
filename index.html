@@ -28,20 +28,30 @@
       <div class="stats">
         <span title="Para"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8" fill="#f2b84b"/><circle cx="10" cy="10" r="5.5" fill="none" stroke="#b5832a" stroke-width="1.4"/></svg>Para <b id="money">0</b> ₺</span>
         <span title="Sepette, henüz ödenmedi"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 7h14l-1.6 9H4.6z" fill="#c8603a"/><path d="M6 7l3-4M14 7l-3-4" stroke="#7a3a22" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg>Sepette <small>(ödenmedi)</small> <b id="basket">0</b></span>
-        <span title="Elindeki mama"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 10h16a8 6 0 0 1-16 0z" fill="#5a7d3a"/><ellipse cx="10" cy="10" rx="7" ry="2" fill="#a8773f"/></svg>Mama <b id="food">0</b></span>
+        <span title="Elindeki mama: kuru / yaş"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 10h16a8 6 0 0 1-16 0z" fill="#5a7d3a"/><ellipse cx="10" cy="10" rx="7" ry="2" fill="#a8773f"/></svg>Kuru <b id="fk">0</b> · Yaş <b id="fy">0</b></span>
       </div>
     </div>
-    <div class="quest"><span class="tag">Görev</span><span id="quest"></span><button id="questBtn" hidden>Başla</button></div>
+    <div class="quest">
+      <span class="tag">Görevler</span>
+      <ol id="qlist">
+        <li data-q="1">Şişe topla, para kazan <button id="questBtn" hidden>Şişe topla</button></li>
+        <li data-q="2">Markette mama al</li>
+        <li data-q="3">Kedileri besle <span id="qfed">0/4</span></li>
+      </ol>
+      <p id="qhint"></p>
+    </div>
     <svg id="stage" viewBox="0 0 640 360" role="img" aria-label="Oyun sahnesi"></svg>
+    <div id="loading"><div class="sign"><span>Sokak Kedileri</span></div><p>Sokaklar hazırlanıyor…</p><div class="bar"><div id="loadBar"></div></div></div>
     <div id="intro" class="intro" hidden>
-      <div class="card">
-        <h2>Nasıl oynanır?</h2>
-        <p class="keys only-fine"><kbd>←</kbd><kbd>→</kbd> yürü <kbd>E</kbd> etkileşim</p>
-        <p class="keys only-coarse"><kbd>◀</kbd><kbd>▶</kbd> yürü <kbd>E</kbd> etkileşim</p>
-        <p>Yerdeki şişeleri topla, parayla markette mama al ve aç sokak kedilerini doyur.</p>
-        <button id="introOk">Başla</button>
+      <div class="card story">
+        <img src="assets/hazal2/hazal-front.webp" alt="Hazal">
+        <div class="say">
+          <p id="slideText"></p>
+          <div class="row"><span id="dots"></span><button id="introOk">Devam →</button></div>
+        </div>
       </div>
     </div>
+    <div id="choice" hidden><div class="card"><p id="choiceTitle"></p><div id="choiceBtns"></div></div></div>
   </div>
 
   <div id="pad"><button data-k="ArrowLeft" aria-label="Sola">◀</button><button data-k="ArrowRight" aria-label="Sağa">▶</button><button data-k="act" aria-label="Etkileşim">E</button></div>
