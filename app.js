@@ -1,37 +1,47 @@
-// Sokak Kedileri v5: AI ile ürettiğim sahneler arasında yürüdüğün kedi besleme simülatörü.
+// Sokak Kedileri v7: birbirine bağlı sokaklarda yürüdüğün kedi besleme oyunu.
 const $ = id => document.getElementById(id);
 const KEY = 'sokak-kedileri-v6', VW = 640, VH = 360;
 const PLACES = 'assets/places/';
 
-// 1) SAHNELER: img = assets/places/ içindeki dosya adı, gy = Hazal'ın ayaklarının bastığı yükseklik,
-// sc = karakter boyu çarpanı, L/R = sola/sağa yürüyünce gidilecek sahne
-const SCREENS = {
-  ev: {name:'Ev',              img:'home',              gy:335, sc:1.15},
-  s0: {name:'İstanbul sokağı', img:'istanbul-street',   gy:322, sc:1,    R:'s1'},
-  s1: {name:'Fırın sokağı',    img:'bakery-street',     gy:325, sc:1,    L:'s0', R:'s2'},
-  s2: {name:'Market önü',      img:'market-fruit',      gy:325, sc:1,    L:'s1', R:'s3'},
-  s3: {name:'Park yolu',       img:'park-street',       gy:330, sc:1.05, L:'s2', R:'s4'},
-  s4: {name:'Sahil',           img:'coastal-street',    gy:335, sc:1.1,  L:'s3'},
-  m0: {name:'Market girişi',   img:'first-step-market', gy:335, sc:1.15, R:'m1'},
-  m1: {name:'Mama rafı',       img:'pet-food-market',   gy:335, sc:1.15, L:'m0', R:'m2'},
-  m2: {name:'Kasa',            img:'checkout-market',   gy:335, sc:1.15, L:'m1'}
+// 1) DÜNYA: sokaklar yan yana dizilip kenarlarından birbirine karışır, tek uzun bir yol olur.
+// Kamera Hazal'ı takip eder. Ev ve market ayrı iç mekânlardır, kapıdan girilir.
+// img = assets/places/ içindeki dosya adı, gy = ayakların bastığı yükseklik, sc = karakter boyu çarpanı
+const BLEND = 140, STEP = VW - BLEND;   // iki resim 140 birim üst üste biner ve yumuşakça geçer
+const WORLDS = {
+  ev: [{name:'Ev', img:'home', gy:335, sc:1.15}],
+  street: [
+    {id:'s0', name:'İstanbul sokağı', img:'istanbul-street', gy:322, sc:1},
+    {id:'s1', name:'Fırın sokağı',    img:'bakery-street',   gy:325, sc:1},
+    {id:'s2', name:'Market önü',      img:'market-fruit',    gy:325, sc:1},
+    {id:'s3', name:'Park yolu',       img:'park-street',     gy:330, sc:1.05},
+    {id:'s4', name:'Sahil',           img:'coastal-street',  gy:335, sc:1.1}],
+  market: [
+    {name:'Market girişi', img:'first-step-market', gy:335, sc:1.15},
+    {name:'Mama rafı',     img:'pet-food-market',   gy:335, sc:1.15},
+    {name:'Kasa',          img:'checkout-market',   gy:335, sc:1.15}]
 };
-const ORDER = ['s0', 's1', 's2', 's3', 's4'];                       // sokakların sırası
-const BOTTLES = {s0:[300, 480, 570], s1:[200, 420], s2:[500], s3:[220, 420], s4:[160, 400, 540]};   // yerdeki şişeler
+const WW = () => (WORLDS[scr].length - 1) * STEP + VW;                                     // dünyanın genişliği
+const SX = (id, x) => WORLDS.street.findIndex(p => p.id === id) * STEP + x;              // sokak resmindeki x → yol üzerindeki x
+function at(x){                                                                           // bir noktadaki zemin yüksekliği, boy ve yer adı
+  const P = WORLDS[scr], f = Math.max(0, Math.min(P.length - 1, (x - VW / 2) / STEP)), i = Math.floor(f), j = Math.min(P.length - 1, i + 1), k = f - i;
+  return {gy:P[i].gy + (P[j].gy - P[i].gy) * k, sc:P[i].sc + (P[j].sc - P[i].sc) * k, name:P[Math.round(f)].name};
+}
+const DOOR = {home:SX('s0', 179), market:SX('s2', 271)};   // yol üzerindeki kapılar
+const BOTTLES = {s0:[300, 480, 570], s1:[200, 420], s2:[500], s3:[220, 420], s4:[160, 400, 540]};   // yerdeki şişeler (her sokak resmine göre)
 
 // 2) KEDİLER: scr = yaşadığı sahne, rate = acıkma hızı, cost = gereken mama porsiyonu
 // Görseller: assets/cats/<ad>-hungry.png ve <ad>-happy.png. FACE: görseller sağa bakıyorsa 1, sola bakıyorsa -1.
 const FACE = 1;
 const IMG = n => ({sad:`assets/cats/${n}-hungry.png`, happy:`assets/cats/${n}-happy.png`});
 const CATS = [
-  {id:'tarcin', name:'Tarçın', scr:'s0', rate:3, cost:1, start:80, img:IMG('tabby-cat')},
-  {id:'gece',   name:'Gece',   scr:'s1', rate:1, cost:2, start:65, img:IMG('black-cat')},
-  {id:'pamuk',  name:'Pamuk',  scr:'s3', rate:2, cost:1, start:60, img:IMG('white-cat')},
-  {id:'mozaik', name:'Mozaik', scr:'s4', rate:2, cost:1, start:70, img:IMG('calico-cat')}
+  {id:'tarcin', name:'Tarçın', scr:'s0', at:420, rate:3, cost:1, start:80, img:IMG('tabby-cat')},
+  {id:'gece',   name:'Gece',   scr:'s1', at:330, rate:1, cost:2, start:65, img:IMG('black-cat')},
+  {id:'pamuk',  name:'Pamuk',  scr:'s3', at:320, rate:2, cost:1, start:60, img:IMG('white-cat')},
+  {id:'mozaik', name:'Mozaik', scr:'s4', at:300, rate:2, cost:1, start:70, img:IMG('calico-cat')}
 ];
 
 // 3) DURUM: Hazal'ın başta parası da mamasi da yok
-const fresh = () => ({money:0, food:0, basket:0, picked:{}, hunger:Object.fromEntries(CATS.map(c => [c.id, c.start]))});
+const fresh = () => ({money:0, food:0, basket:0, sack:false, picked:{}, hunger:Object.fromEntries(CATS.map(c => [c.id, c.start]))});
 function load(){
   try { const s = Object.assign(fresh(), JSON.parse(localStorage.getItem(KEY))); if (Array.isArray(s.picked)) s.picked = {}; return s; }
   catch { return fresh(); }
@@ -40,9 +50,9 @@ function save(){ try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} 
 let S = load();
 const RESPAWN = 30000;   // toplanan şişe 30 saniye sonra aynı yerde yeniden çıkar, oyunda kaldıkça şişe hiç bitmez
 const isPicked = k => S.picked[k] && Date.now() - S.picked[k] < RESPAWN;
-let scr = 'ev', px = 250, dir = 1, lock = 0, fading = false, anim = null;
+let scr = 'ev', px = 250, dir = 1, lock = 0, fading = false, anim = null, camX = 0;
 const keys = new Set(), found = new Set(), fx = [];
-const CS = CATS.map(c => ({c, x:150 + Math.random() * 350, dir:1, tx:300, wait:1, walking:false, mood:null, h:60}));   // kedilerin anlık durumu
+const CS = CATS.map(c => ({c, x:SX(c.scr, c.at), dir:-1, mood:null, h:60, look:0}));   // kediler kendi köşelerinde oturur
 // Kedi görsellerinde kedinin kapladığı alan (2720x1530 resim içinde x, y, genişlik, yükseklik). Böylece ayakları yere basar.
 const CROP = {
   'black-cat-happy':[897,233,870,1097], 'black-cat-hungry':[894,280,865,1048],
@@ -57,20 +67,26 @@ const say = t => { $('msg').textContent = t; bubble = {t, t0:performance.now()};
 const setText = (id, t) => { const e = $(id); if (e.textContent !== t) e.textContent = t; };
 const hud = () => { $('money').textContent = S.money; $('food').textContent = S.food; $('basket').textContent = S.basket; };
 const pop = (txt, x, y) => fx.push({txt, x, y, t0: performance.now()});
-const gy = () => SCREENS[scr].gy;
+const gy = () => at(px).gy;
+const catName = c => WORLDS.street.find(p => p.id === c.scr).name;
 
 // 4) EYLEMLER: E tuşuna basınca en yakındaki şey çalışır
 function targets(){
   const g = gy(), t = [];
-  (BOTTLES[scr] || []).forEach(x => { if (!isPicked(scr + ':' + x)) t.push({x, y:g - 40, label:'Şişeyi al (+5 ₺)', run:() => pick(scr + ':' + x, x)}); });
-  if (scr === 'ev') t.push({x:575, y:g - 130, label:'Kapıdan çık', run:() => go('s0', 230, 'İstanbul sokağındasın.')});
-  if (scr === 's0') t.push({x:179, y:g - 140, label:'Eve gir', run:() => go('ev', 520, 'Evdesin.')});
-  if (scr === 's2') t.push({x:271, y:g - 130, label:'Markete gir', run:() => go('m0', 210, 'Markete girdin. Mama rafına doğru yürü (→).')});
-  if (scr === 'm0') t.push({x:90, y:g - 130, label:'Marketten çık', run:() => go('s2', 335, 'Market önündesin.')});
-  if (scr === 'm1') t.push({x:300, y:g - 150, label:'Kedi mamasını sepete koy', run:shelf});
-  if (scr === 'm2') t.push({x:400, y:g - 130, label:'Kasada öde (10 ₺ / mama)', run:pay});
-  CS.filter(s => s.c.scr === scr).forEach(s => t.push({x:s.x, y:g - 95, label:isSad(s.c) ? s.c.name + "'e mama ver (" + s.c.cost + " porsiyon)" : s.c.name + "'i sev",
-    run:() => isSad(s.c) ? feed(s) : pet(s)}));
+  if (scr === 'street'){
+    WORLDS.street.forEach(p => (BOTTLES[p.id] || []).forEach(lx => { const key = p.id + ':' + lx, x = SX(p.id, lx); if (!isPicked(key)) t.push({x, y:at(x).gy - 40,
+      label:S.sack ? 'Şişeyi al (+5 ₺)' : 'Önce çuvalını al', run:() => S.sack ? pick(key, x) : say('Şişeleri koyacak çuvalın yok. Görev şeridindeki "Başla" butonuna bas.')}); }));
+    t.push({x:DOOR.home, y:g - 140, label:'Eve gir', run:() => enter(DOOR.home, 'ev', 520, 'Evdesin.')});
+    t.push({x:DOOR.market, y:g - 130, label:'Markete gir', run:() => enter(DOOR.market, 'market', 150, 'Markete girdin. Mama rafına doğru yürü (→).')});
+    CS.forEach(s => t.push({x:s.x, y:at(s.x).gy - 95, label:isSad(s.c) ? s.c.name + "'e mama ver (" + s.c.cost + " porsiyon)" : s.c.name + "'i sev",
+      run:() => isSad(s.c) ? feed(s) : pet(s)}));
+  }
+  if (scr === 'ev') t.push({x:575, y:g - 130, label:'Kapıdan çık', run:() => enter(575, 'street', DOOR.home, 'İstanbul sokağındasın. Sağa doğru yürürsen markete varırsın.')});
+  if (scr === 'market'){
+    t.push({x:90, y:g - 130, label:'Marketten çık', run:() => enter(90, 'street', DOOR.market, 'Market önündesin.')});
+    t.push({x:STEP + 300, y:g - 150, label:'Kedi mamasını sepete koy', run:shelf});
+    t.push({x:STEP * 2 + 400, y:g - 130, label:'Kasada öde (10 ₺ / mama)', run:pay});
+  }
   return t;
 }
 const nearest = () => targets().filter(o => Math.abs(o.x - px) < 44).sort((a, b) => Math.abs(a.x - px) - Math.abs(b.x - px))[0];
@@ -86,14 +102,20 @@ function reach(x, ms, bottle, onGrab, onDrop){
   const side = x >= px ? 1 : -1;
   dir = -side;                                 // kolu (resmin sol tarafı) hedefe dönük olsun
   reachA = {t0:performance.now(), dur:ms, bottle, onGrab, onDrop, grabbed:false, dropped:false,
-    px0:px, pxT:Math.max(24, Math.min(VW - 24, x - side * (bottle ? 20 : 34)))};
+    px0:px, pxT:Math.max(24, Math.min(WW() - 24, x - side * (bottle ? 20 : 34)))};
   lock = reachA.t0 + ms;
 }
 let reachA = null;
 function go(to, x, text){
   fading = true; $('stage').style.opacity = 0;
-  setTimeout(() => { scr = to; px = x; renderScr(); $('stage').style.opacity = 1; fading = false; if (text) say(text); }, 220);
+  setTimeout(() => { scr = to; px = x; camX = camTarget(); renderScr(); $('stage').style.opacity = 1; fading = false; appearT0 = performance.now(); if (text) say(text); }, 220);
 }
+// Kapıdan geçiş: Hazal kapıya yürür, içeri adım atıp kaybolur; yeni yerde kapının önünde belirir
+let enterA = null, appearT0 = -1e9;
+function enter(door, to, x, text){
+  enterA = {t0:performance.now(), px0:px, door, to, x, text}; dir = door >= px ? 1 : -1; lock = enterA.t0 + 1e6;
+}
+const camTarget = () => Math.max(0, Math.min(WW() - VW, px - VW / 2));
 function pick(key, x){
   reach(x, 1300, true,
     () => { S.picked[key] = Date.now(); save(); renderBottles(); sfx(660, 0.06); },                       // şişe elde
@@ -125,29 +147,37 @@ function sfx(f, d){
     g.gain.setValueAtTime(0.08, n); g.gain.exponentialRampToValueAtTime(0.001, n + d + 0.08);
     o.connect(g).connect(AC.destination); o.start(n); o.stop(n + d + 0.1); } catch {}
 }
+// Görev butonu: basınca Hazal'ın beline çuval belirir ve şişe toplayabilir
+let sackT0 = -1e9;
+function startBottles(){
+  if (S.sack) return;
+  S.sack = true; sackT0 = performance.now(); save(); sfx(520, 0.12);
+  say('Çuvalını beline bağladın! Sokaktaki yeşil şişelerin yanına gidip E\'ye bas.');
+}
 function reset(){
-  S = fresh(); found.clear(); scr = 'ev'; px = 250; save(); hud(); renderScr();
+  S = fresh(); found.clear(); scr = 'ev'; px = 250; camX = 0; save(); hud(); renderScr();
   say("Oyun sıfırlandı. Hazal'ın cebinde para da mama da yok.");
 }
 
 // 5) GÖREV METNİ
-function arrow(target){
-  if (scr[0] === 'm') return 'önce marketten çık';
-  const d = ORDER.indexOf(target) - ORDER.indexOf(scr);
-  return d > 0 ? 'sağa →' : d < 0 ? '← sola' : 'burada';
+function arrow(x){
+  if (scr === 'market') return 'önce marketten çık';
+  if (scr === 'ev') return 'önce evden çık';
+  return Math.abs(x - px) < 40 ? 'burada' : x > px ? 'sağa →' : '← sola';
 }
 function objective(){
+  if (!S.sack) return 'Görev: Para lazım! Şişe toplamaya başla';
   const s = CS.find(k => isSad(k.c));
   if (!s) return 'Tüm kediler tok! İstersen onları sev (E).';
   const c = s.c, need = c.cost - S.food;
   if (need > 0){
     if (S.money < need * 10 && S.basket < need) return 'Görev: Para lazım! Yerdeki şişeleri topla (E tuşu, +5 ₺)';
-    if (S.basket < need) return scr[0] === 'm' ? 'Görev: Mama rafına git, mamayı sepete koy' : 'Görev: Markete git (' + arrow('s2') + ')';
-    return scr[0] === 'm' ? 'Görev: Kasaya git ve öde (→)' : 'Görev: Markete dön, kasada öde';
+    if (S.basket < need) return scr === 'market' ? 'Görev: Mama rafına git, mamayı sepete koy' : 'Görev: Markete git (' + arrow(DOOR.market) + ')';
+    return scr === 'market' ? 'Görev: Kasaya git ve öde (→)' : 'Görev: Markete dön, kasada öde';
   }
-  if (scr[0] === 'm') return 'Görev: Marketten çık, aç kediyi bul';
-  if (scr === c.scr) return Math.abs(s.x - px) < 70 ? 'Görev: ' + c.name + "'e mamayı ver (E)" : 'Görev: Aç kedi ' + c.name + ' burada, yanına git';
-  return 'Görev: Aç kedi ' + c.name + ' ' + SCREENS[c.scr].name + "'nde (" + arrow(c.scr) + ')';
+  if (scr === 'market') return 'Görev: Marketten çık, aç kediyi bul';
+  if (scr === 'street' && Math.abs(s.x - px) < 70) return 'Görev: ' + c.name + "'e mamayı ver (E)";
+  return 'Görev: Aç kedi ' + c.name + ' ' + catName(c) + "'nde (" + arrow(s.x) + ')';
 }
 
 // 6) ZAMAN: her 3 saniyede kediler biraz acıkır
@@ -172,7 +202,7 @@ const HUM = `<g id="hum">${SHADOW(20, 4)}<g id="hf">
   <svg x="-21.5" y="-125" width="43" height="125" viewBox="0 0 466 1410" overflow="visible">
     <g id="hz-legs"><g id="hz-ll"><image href="${HZ}hazal-leg-l.png" width="466" height="1410"/></g>
       <g id="hz-lr"><image href="${HZ}hazal-leg-r.png" width="466" height="1410"/></g></g>
-    <g id="hz-up"><g id="hz-drop" opacity="0">${BOTTLE_SHAPE}</g>${SACK}<image href="${HZ}hazal-body.png" width="466" height="1410"/>
+    <g id="hz-up"><g id="hz-drop" opacity="0">${BOTTLE_SHAPE}</g><g id="hz-sackall">${SACK}</g><image href="${HZ}hazal-body.png" width="466" height="1410"/>
       <g id="hz-arm"><image href="${HZ}hazal-arm.png" width="466" height="1410"/>
         <g id="hz-held" opacity="0"><g transform="translate(40,1030) scale(10)">${BOTTLE_SHAPE}</g></g></g></g>
   </svg></g></g>`;
@@ -184,22 +214,24 @@ const ICON_HAPPY = `<path d="M0 6c-8-6-12-9-12-14a6 6 0 0 1 12-2a6 6 0 0 1 12 2c
 const fs = () => Math.min(22, Math.max(12, 640 * 12 / ($('stage').getBoundingClientRect().width || 640)));
 
 function renderScr(){
-  const sc = SCREENS[scr];
-  $('bg').innerHTML = `<rect width="${VW}" height="${VH}" fill="#2b1d14"/><image href="${PLACES}${sc.img}.jpg" width="${VW}" height="${VH}" preserveAspectRatio="xMidYMid slice"/>`;
-  $('loc').textContent = sc.name;
-  $('cats').innerHTML = CS.filter(s => s.c.scr === scr).map(s => { s.mood = null; const id = s.c.id; return `<g id="cat-${id}"><g id="csh-${id}">${SHADOW(26)}</g>
+  const P = WORLDS[scr];
+  // Her resim bir öncekinin üstüne biner; sol kenarı saydamdan opağa geçtiği için ek yeri görünmez
+  $('bg').innerHTML = `<rect width="${WW()}" height="${VH}" fill="#2b1d14"/>` + P.map((p, i) =>
+    `<image href="${PLACES}${p.img}.jpg" x="${i * STEP}" width="${VW}" height="${VH}" preserveAspectRatio="xMidYMid slice"${i ? ' mask="url(#fadeL)"' : ''}/>`).join('');
+  $('cats').innerHTML = scr !== 'street' ? '' : CS.map(s => { s.mood = null; const id = s.c.id; return `<g id="cat-${id}"><g id="csh-${id}">${SHADOW(26)}</g>
     <g id="cf-${id}"><g id="cs-${id}"><svg id="cv-${id}" preserveAspectRatio="xMidYMax meet"><image id="ci-${id}" width="2720" height="1530"/></svg></g></g>
     <g id="ct-${id}"></g></g>`; }).join('');
-  promptKey = undefined; renderBottles(); drawBubble();
+  promptKey = undefined; bottleScr = null; renderBottles(); drawBubble();
 }
 let shownBottles = new Set(), bottleScr = null;
 function renderBottles(){
-  const list = (BOTTLES[scr] || []).filter(x => !isPicked(scr + ':' + x)), keys = list.join(',');
+  const list = scr !== 'street' ? [] : WORLDS.street.flatMap(p => (BOTTLES[p.id] || []).map(lx => ({key:p.id + ':' + lx, x:SX(p.id, lx)}))).filter(b => !isPicked(b.key));
+  const keys = list.map(b => b.key).join(',');
   if (bottleScr === scr && keys === [...shownBottles].join(',')) return;      // değişiklik yoksa yeniden çizme
-  const fresh = bottleScr === scr ? list.filter(x => !shownBottles.has(x)) : [];   // yeni çıkan şişeler parlayarak belirir
-  $('bt').innerHTML = list.map(x => `<g transform="translate(${x},${gy()})">${SHADOW(8, 2.5)}<g class="${fresh.includes(x) ? 'newbottle' : ''}">${BOTTLE_SHAPE}</g>
-    ${fresh.includes(x) ? '<path class="spark" d="M0 -44l3 7 7 3-7 3-3 7-3-7-7-3 7-3z" fill="#fff6c8"/>' : ''}</g>`).join('');
-  shownBottles = new Set(list); bottleScr = scr;
+  const fresh = bottleScr === scr ? list.filter(b => !shownBottles.has(b.key)).map(b => b.key) : [];   // yeni çıkan şişeler parlayarak belirir
+  $('bt').innerHTML = list.map(b => `<g transform="translate(${b.x},${at(b.x).gy})">${SHADOW(8, 2.5)}<g class="${fresh.includes(b.key) ? 'newbottle' : ''}">${BOTTLE_SHAPE}</g>
+    ${fresh.includes(b.key) ? '<path class="spark" d="M0 -44l3 7 7 3-7 3-3 7-3-7-7-3 7-3z" fill="#fff6c8"/>' : ''}</g>`).join('');
+  shownBottles = new Set(list.map(b => b.key)); bottleScr = scr;
 }
 function setCatLook(s, sad){
   const c = s.c, name = (sad ? c.img.sad : c.img.happy).split('/').pop().replace('.png', '');
@@ -243,7 +275,7 @@ function drawPrompt(o){
   const tw = $('pl-x').getBBox().width, w = tw + 22;
   $('pl-r').setAttribute('width', w);
   // Sağ kenara taşıyorsa etiketi sola al
-  if (o.x + (8 + w) * k > VW - 6){ $('pl-r').setAttribute('x', -8 - w); $('pl-x').setAttribute('x', -8 - w + 8); }
+  if (o.x - camX + (8 + w) * k > VW - 6){ $('pl-r').setAttribute('x', -8 - w); $('pl-x').setAttribute('x', -8 - w + 8); }
 }
 
 // 8) OYUN DÖNGÜSÜ: yürüme, kediler, sahne geçişi, animasyon
@@ -251,12 +283,22 @@ let last = 0;
 function frame(t){
   const dt = Math.min(0.05, (t - last) / 1000); last = t;
   const L = keys.has('ArrowLeft') || keys.has('a'), R = keys.has('ArrowRight') || keys.has('d');
-  const sc = SCREENS[scr], moving = L !== R && t > lock && !fading && !introOpen();
-  if (moving){
-    dir = R ? 1 : -1; px += dir * 150 * dt;
-    if (px > VW - 24){ px = VW - 24; if (sc.R) go(sc.R, 40); }
-    if (px < 24){ px = 24; if (sc.L) go(sc.L, VW - 40); }
+  let moving = L !== R && t > lock && !fading && !introOpen();
+  if (moving){ dir = R ? 1 : -1; px = Math.max(24, Math.min(WW() - 24, px + dir * 150 * dt)); }
+  // Kapıdan geçiş: önce kapıya yürür, sonra içeri adım atıp kaybolur
+  let fadeOut = 1, inScale = 1;
+  if (enterA){
+    const E = enterA, d = Math.abs(E.door - E.px0), walkT = Math.max(150, d / 150 * 1000), p = t - E.t0;
+    if (p < walkT){ px = E.px0 + (E.door - E.px0) * (p / walkT); moving = d > 2; }
+    else { const q = Math.min(1, (p - walkT) / 450); fadeOut = 1 - q; inScale = 1 - q * 0.12;
+      if (q >= 1){ enterA = null; lock = 0; go(E.to, E.x, E.text); fadeOut = 0; } }
   }
+  const ap = Math.min(1, (t - appearT0) / 450);
+  if (!enterA && ap < 1){ fadeOut = ap; inScale = 0.88 + ap * 0.12; }   // kapıdan dışarı çıkarken belirir
+  const sc = at(px);
+  camX += (camTarget() - camX) * Math.min(1, dt * 6);                   // kamera Hazal'ı yumuşakça takip eder
+  $('world').setAttribute('transform', `translate(${-camX.toFixed(2)},0)`);
+  setText('loc', sc.name);
   let rot = moving ? Math.sin(t / 110) * 3 : 0, dy = moving ? -Math.abs(Math.sin(t / 110)) * 3 : 0, sy = 1;
   if (anim){ const p = (t - anim.t0) / anim.dur; if (p >= 1) anim = null; else { const k = Math.sin(Math.PI * p); rot += anim.rot * k * dir; dy += anim.dy * k; sy += anim.sy * k; } }
   // Duruş: yürürken bacaklar ve kol sallanır; uzanırken dizler kırılır, gövde eğilir, kol aşağı iner
@@ -281,7 +323,8 @@ function frame(t){
     if (p >= 1) reachA = null;
   }
   $('hum').setAttribute('transform', `translate(${px},${sc.gy})`);
-  $('hf').setAttribute('transform', `translate(0,${dy}) rotate(${rot}) scale(${dir * sc.sc},${sc.sc * sy})`);
+  $('hf').setAttribute('transform', `translate(0,${dy - (1 - inScale) * 40}) rotate(${rot}) scale(${dir * sc.sc * inScale},${sc.sc * sy * inScale})`);
+  $('hum').setAttribute('opacity', fadeOut);
   $('hz-legs').setAttribute('transform', `translate(0,1410) scale(1,${(620 - crouch) / 620}) translate(0,-1410)`);
   $('hz-ll').setAttribute('transform', `rotate(${leg},150,790)`);
   $('hz-lr').setAttribute('transform', `rotate(${-leg},300,790)`);
@@ -292,19 +335,12 @@ function frame(t){
   if (drop >= 0) $('hz-drop').setAttribute('transform', `rotate(13,85,335) translate(40,${1030 + drop * 230}) scale(10)`);
   $('hz-sack').setAttribute('transform', `translate(-100,1010) scale(${1 + bump * .1},${1 - bump * .06}) translate(100,-1010)`);
 
-  CS.filter(s => s.c.scr === scr).forEach(s => {          // kediler yürür, durur, oturur
-    const c = s.c, sad = isSad(c);
-    if (sad && Math.abs(s.x - px) < 90){ s.dir = px > s.x ? 1 : -1; s.walking = false; }   // Hazal yaklaşınca durup ona bakar
-    else if (s.wait > 0){ s.wait -= dt; s.walking = false; }
-    else {
-      const d = s.tx - s.x;
-      if (Math.abs(d) < 4){ s.wait = 1.5 + Math.random() * 3; s.tx = 70 + Math.random() * 500; s.walking = false; }
-      else { s.dir = d > 0 ? 1 : -1; s.x += s.dir * (sad ? 20 : 36) * dt; s.walking = true; }   // aç kedi yavaş yürür
-    }
+  if (scr === 'street') CS.forEach(s => {                // kediler yerinde oturur, Hazal yaklaşınca ona döner
+    const c = s.c, sad = isSad(c), g = at(s.x).gy;
+    if (Math.abs(s.x - px) < 160) s.dir = px > s.x ? 1 : -1;
     if (s.mood !== sad){ s.mood = sad; setCatLook(s, sad); }
-    const bob = s.walking ? -Math.abs(Math.sin(t / (sad ? 260 : 150))) * (sad ? 2 : 4) : 0;
-    const breathe = s.walking ? 1 : 1 + Math.sin(t / 500) * 0.02;   // otururken nefes alır
-    $('cat-' + c.id).setAttribute('transform', `translate(${s.x},${sc.gy + bob})`);
+    const breathe = 1 + Math.sin(t / 500 + s.x) * 0.025;   // nefes alır
+    $('cat-' + c.id).setAttribute('transform', `translate(${s.x},${g})`);
     $('cf-' + c.id).setAttribute('transform', `scale(${s.dir * FACE},1)`);
     $('cs-' + c.id).setAttribute('transform', `scale(1,${breathe})`);
     $('ct-' + c.id).setAttribute('transform', `translate(0,${-s.h - 16 + Math.sin(t / 300) * 2})`);
@@ -313,13 +349,13 @@ function frame(t){
     }
   });
 
-  const o = introOpen() || reachA ? null : nearest();
+  const o = introOpen() || reachA || enterA ? null : nearest();
   drawPrompt(o);
   if (o) $('pk').setAttribute('transform', `translate(${o.x},${o.y + Math.sin(t / 200) * 3})`);
 
   if (bubble && t - bubble.t0 > 4500) { bubble = null; drawBubble(); }
   if (bubble && bubble.w){                               // balon Hazal'ı takip eder
-    const top = sc.gy - 125 * sc.sc - 18, bx = Math.max(6, Math.min(VW - bubble.w - 6, px - bubble.w / 2)), by = Math.max(6, top - bubble.h);
+    const top = sc.gy - 125 * sc.sc - 18, bx = Math.max(camX + 6, Math.min(camX + VW - bubble.w - 6, px - bubble.w / 2)), by = Math.max(6, top - bubble.h);
     const a = Math.min(1, (t - bubble.t0) / 150, (4500 - (t - bubble.t0)) / 300);
     $('bubble').setAttribute('transform', `translate(${bx},${by})`); $('bubble').setAttribute('opacity', a);
     const tx = Math.max(14, Math.min(bubble.w - 14, px - bx));
@@ -327,6 +363,11 @@ function frame(t){
   }
 
   setText('quest', objective().replace(/^Görev: /, ''));
+  $('questBtn').hidden = S.sack;
+  // Çuval: yoksa gizli; görev başlayınca belden aşağı sallanarak belirir
+  const sk = S.sack ? Math.min(1, (t - sackT0) / 600) : 0, ov = sk < 1 ? 1 + Math.sin(sk * Math.PI) * 0.25 : 1;
+  $('hz-sackall').setAttribute('opacity', S.sack ? Math.min(1, sk * 2) : 0);
+  $('hz-sackall').setAttribute('transform', `translate(75,640) scale(${sk * ov}) translate(-75,-640)`);
   while (fx.length && t - fx[0].t0 > 1200) fx.shift();
   $('fx').innerHTML = fx.map(f => `<text x="${f.x}" y="${f.y - (t - f.t0) / 20}" text-anchor="middle" font-size="22" font-weight="600" fill="#f2b84b" stroke="#3a2618" stroke-width="3" paint-order="stroke" opacity="${1 - (t - f.t0) / 1200}" ${FONT}>${f.txt}</text>`).join('');
   requestAnimationFrame(frame);
@@ -336,6 +377,7 @@ function frame(t){
 const introOpen = () => !$('intro').hidden;
 function showIntro(on){ $('intro').hidden = !on; if (on) $('introOk').focus(); else try { localStorage.setItem('sokak-kedileri-intro', '1'); } catch {} }
 $('introOk').addEventListener('click', () => showIntro(false));
+$('questBtn').addEventListener('click', e => { startBottles(); e.currentTarget.blur(); });
 $('intro').addEventListener('click', e => { if (e.target === $('intro')) showIntro(false); });
 const menu = open => { $('menu').hidden = !open; $('menuBtn').setAttribute('aria-expanded', open); };
 $('menuBtn').addEventListener('click', e => { e.stopPropagation(); menu($('menu').hidden); });
@@ -364,9 +406,11 @@ document.querySelectorAll('#pad button').forEach(b => {
 });
 addEventListener('resize', () => { promptKey = undefined; drawBubble(); });
 
-$('stage').innerHTML = '<defs><filter id="soft" x="-50%" y="-200%" width="200%" height="500%"><feGaussianBlur stdDeviation="3"/></filter></defs>'
-  + '<g id="bg"></g><g id="bt"></g><g id="cats"></g>' + HUM + '<g id="fx"></g><g id="prompt"></g><g id="bubble"></g>';
-Object.values(SCREENS).forEach(s => { new Image().src = PLACES + s.img + '.jpg'; });   // görselleri önceden yükle
+$('stage').innerHTML = `<defs><filter id="soft" x="-50%" y="-200%" width="200%" height="500%"><feGaussianBlur stdDeviation="3"/></filter>
+  <linearGradient id="fadeG"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset="${BLEND / VW}" stop-color="#fff"/></linearGradient>
+  <mask id="fadeL" maskContentUnits="objectBoundingBox"><rect width="1" height="1" fill="url(#fadeG)"/></mask></defs>
+  <g id="world"><g id="bg"></g><g id="bt"></g><g id="cats"></g>${HUM}<g id="fx"></g><g id="prompt"></g><g id="bubble"></g></g>`;
+Object.values(WORLDS).flat().forEach(p => { new Image().src = PLACES + p.img + '.jpg'; });   // görselleri önceden yükle
 CATS.forEach(c => { new Image().src = c.img.sad; new Image().src = c.img.happy; });
 hud(); renderScr();
 try { if (!localStorage.getItem('sokak-kedileri-intro')) showIntro(true); } catch { showIntro(true); }
