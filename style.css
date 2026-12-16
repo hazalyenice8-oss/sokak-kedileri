@@ -111,7 +111,8 @@ kbd{display:inline-block;min-width:30px;padding:3px 7px;margin:0 2px;font:600 1r
 /* Dokunmatik tuşlar: sağ ve sol altta, yarı saydam */
 #pad{position:absolute;left:0;right:0;bottom:0;display:flex;gap:10px;padding:12px max(14px,env(safe-area-inset-right)) max(14px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left));pointer-events:none;z-index:3}
 #pad button{pointer-events:auto;width:64px;height:64px;border-radius:50%;border:2px solid rgba(58,38,24,.35);background:rgba(255,248,234,.82);color:var(--ink);font-size:1.4rem;font-weight:700;touch-action:none;box-shadow:0 3px 10px rgba(0,0,0,.3)}
-#pad button[data-k="act"]{margin-left:auto;width:74px;height:74px;background:rgba(242,184,75,.92)}
+#pad button.run{margin-left:auto;font-size:1rem;background:rgba(200,96,58,.88);color:#fff}
+#pad button[data-k="act"]{width:74px;height:74px;background:rgba(242,184,75,.92)}
 #pad button:active{transform:scale(.94)}
 @media (pointer:fine){#pad{display:none}}
 @media (pointer:coarse){.only-coarse{display:inline}.only-fine{display:none}.say .only-fine{display:none}.say .only-coarse{display:block}#choice{bottom:100px}}
