@@ -15,7 +15,7 @@
   <svg id="stage" role="img" aria-label="Oyun sahnesi"></svg>
 
   <header class="top">
-    <h1 class="sign"><span>Sokak Kedileri</span></h1>
+    <div class="sign"><span>Sokak Kedileri</span></div>
     <div id="loc" class="plate">Ev</div>
     <div class="stats">
       <span id="clockChip" title="Saat"><svg id="clockIcon" viewBox="0 0 20 20" aria-hidden="true"></svg><b id="clock">09:00</b></span>
@@ -33,7 +33,7 @@
           <button id="soundBtn">Ses: Açık</button>
           <button id="help">Nasıl oynanır?</button>
           <button id="reset">Oyunu sıfırla</button>
-          <small id="ver" style="padding:4px 10px;opacity:.6">Sürüm: v28</small>
+          <small id="ver" style="padding:4px 10px;opacity:.6">Sürüm: v29</small>
         </div>
       </div>
     </div>
@@ -65,9 +65,25 @@
       </div>
     </div>
   </div>
-  <div id="loading"><div class="sign"><span>Sokak Kedileri</span></div><p>Sokaklar hazırlanıyor…</p><div class="bar"><div id="loadBar"></div></div></div>
+    <div id="start">
+    <div class="st-bg"></div>
+    <div class="st-in">
+      <h1 class="st-title">Sokak<svg class="paw" viewBox="0 0 24 24" aria-hidden="true"><g fill="currentColor"><ellipse cx="12" cy="16" rx="5.2" ry="4.4"/><ellipse cx="5.6" cy="10.4" rx="2.2" ry="2.8"/><ellipse cx="9.6" cy="6.4" rx="2.2" ry="2.9"/><ellipse cx="14.4" cy="6.4" rx="2.2" ry="2.9"/><ellipse cx="18.4" cy="10.4" rx="2.2" ry="2.8"/></g></svg>Kedileri</h1>
+      <p class="st-sub">Hazal'la İstanbul'un sokak kedilerini doyur</p>
+      <div class="st-cast" aria-hidden="true">
+        <img class="cat c1" src="assets/cats/tabby-cat-happy.webp" alt="">
+        <img class="cat c2" src="assets/cats/black-cat-happy.webp" alt="">
+        <img class="hazal" src="assets/hazal2/hazal-front.webp" alt="">
+        <img class="cat c3" src="assets/cats/white-cat-happy.webp" alt="">
+        <img class="cat c4" src="assets/cats/calico-cat-happy.webp" alt="">
+      </div>
+      <button id="startBtn" disabled><i id="startBar"></i><span>Yükleniyor… 0%</span></button>
+      <button id="newBtn" class="st-link" hidden>Yeni oyun</button>
+      <p class="st-keys">← → yürü &nbsp;·&nbsp; ↑ + → koş &nbsp;·&nbsp; E etkileşim</p>
+    </div>
+  </div>
   <p id="msg" class="sr-only" aria-live="polite"></p>
 </main>
-<script src="app-v28.js"></script>
+<script src="app-v29.js"></script>
 </body>
 </html>

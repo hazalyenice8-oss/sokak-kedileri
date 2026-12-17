@@ -1,5 +1,5 @@
 /* Renkler resimlerden alındı: ceviz kahvesi, krem kâğıt, kehribar, kiremit, yaprak yeşili, İstanbul sokak tabelası mavisi */
-:root{--bg:#2b1d14;--paper:#f4e7cf;--paper2:#ead9b8;--ink:#3a2618;--mute:#7a6148;--amber:#f2b84b;--terra:#c8603a;--leaf:#5a7d3a;--sign:#1d4e9e}
+:root{--bg:#2b1d14;--paper:#f4e7cf;--paper2:#ead9b8;--ink:#3a2618;--mute:#7a6148;--amber:#f2b84b;--terra:#c8603a;--leaf:#5a7d3a;--sign:#f7cfc8;--signInk:#9b4a4a}
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--ink);font-family:'Fredoka',system-ui,sans-serif}
 button{font:inherit;cursor:pointer}
@@ -14,9 +14,9 @@ button:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
 .top{position:absolute;top:0;left:0;right:0;display:flex;align-items:center;gap:10px;padding:max(10px,env(safe-area-inset-top)) 12px 10px;
   background:linear-gradient(rgba(26,18,12,.55),rgba(26,18,12,0));pointer-events:none;z-index:3}
 .top > *{pointer-events:auto}
-.sign{margin:0;background:var(--sign);color:#fff;font-weight:600;font-size:1.15rem;letter-spacing:.02em;border-radius:6px;padding:3px;box-shadow:0 2px 0 #10305f,0 4px 10px rgba(0,0,0,.3);white-space:nowrap}
-.sign span,.plate{display:block;border:2px solid #fff;border-radius:4px;padding:1px 12px}
-.plate{background:var(--sign);color:#fff;font-weight:500;font-size:.9rem;padding:1px 10px;box-shadow:0 0 0 3px var(--sign),0 3px 8px rgba(0,0,0,.35);white-space:nowrap;margin-left:4px}
+.sign{margin:0;background:var(--sign);color:var(--signInk);font-weight:700;font-size:1.15rem;letter-spacing:.02em;border-radius:10px;padding:3px;box-shadow:0 2px 0 #d9a39b,0 4px 10px rgba(0,0,0,.25);white-space:nowrap}
+.sign span,.plate{display:block;border:2px solid #fff;border-radius:8px;padding:1px 12px}
+.plate{background:#fdeee8;color:var(--signInk);font-weight:600;font-size:.9rem;padding:1px 10px;box-shadow:0 0 0 3px #fdeee8,0 3px 8px rgba(0,0,0,.3);white-space:nowrap;margin-left:4px}
 .stats{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;margin-left:auto}
 .stats span{display:flex;align-items:center;gap:5px;background:rgba(244,231,207,.94);padding:4px 10px 4px 6px;border-radius:8px;font-size:.88rem;box-shadow:0 2px 6px rgba(0,0,0,.25);white-space:nowrap}
 .stats span[hidden]{display:none}
@@ -63,12 +63,6 @@ button:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
 #toast b{display:block}
 #toast small{color:var(--mute)}
 
-/* Yükleme ekranı */
-#loading{position:absolute;inset:0;z-index:10;display:grid;place-content:center;justify-items:center;gap:12px;background:var(--paper);transition:opacity .4s}
-#loading.done{opacity:0;pointer-events:none}
-#loading p{margin:0;color:var(--mute);font-weight:500}
-#loading .bar{width:220px;height:10px;border-radius:99px;background:var(--paper2);overflow:hidden}
-#loadBar{height:100%;width:0;background:var(--terra);border-radius:99px;transition:width .2s}
 
 /* Kartlar: tanıtım, rozetler */
 .intro{position:absolute;inset:0;display:grid;place-items:center;background:rgba(26,18,12,.55);z-index:6}
@@ -152,3 +146,39 @@ kbd{display:inline-block;min-width:30px;padding:3px 7px;margin:0 2px;font:600 1r
 @keyframes twinkle{0%,100%{transform:scale(.4);opacity:.2}50%{transform:scale(1.1);opacity:1}}
 #tint{pointer-events:none}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+/* Giriş ekranı: arkada bulanık sokak, önde Hazal ve dört kedi, büyük Başla butonu */
+#start{position:absolute;inset:0;z-index:12;display:grid;place-items:center;overflow:hidden;transition:opacity .6s ease,transform .6s ease}
+#start[hidden]{display:none}
+#start.gone{opacity:0;transform:scale(1.04);pointer-events:none}
+.st-bg{position:absolute;z-index:0;inset:-30px;background:url(assets/places/street-long2-m.webp) 22% 70%/cover no-repeat;filter:blur(5px) saturate(1.1)}
+#start::before{content:'';position:absolute;inset:0;z-index:1;background:radial-gradient(ellipse at 50% 40%,rgba(255,246,238,.72),rgba(252,226,214,.86) 70%,rgba(244,206,196,.94))}
+.st-in{position:relative;z-index:2;display:flex;flex-direction:column;align-items:center;gap:min(1.6vh,14px);padding:16px;width:100%;max-width:900px;text-align:center}
+.st-title{margin:0;font-weight:700;font-size:clamp(2.3rem,min(8vw,11vh),5rem);line-height:1;letter-spacing:.01em;color:#e58e8e;
+  text-shadow:0 3px 0 #fff,0 -2px 0 #fff,3px 0 0 #fff,-3px 0 0 #fff,2px 2px 0 #fff,-2px 2px 0 #fff,0 8px 18px rgba(192,104,104,.35);animation:stFloat 4s ease-in-out infinite}
+.st-title .paw{display:inline-block;width:.5em;height:.5em;margin:0 .22em;vertical-align:.15em}
+.st-sub{margin:0;font-size:clamp(.95rem,min(2.4vw,3vh),1.25rem);font-weight:500;color:#8c5a4f}
+.st-cast{position:relative;display:flex;align-items:flex-end;justify-content:center;gap:clamp(4px,1.5vw,18px);height:clamp(120px,min(40vh,48vw),380px);margin-top:4px;max-width:100%}
+.st-cast::after{content:'';position:absolute;left:8%;right:8%;bottom:-6px;height:22px;border-radius:50%;background:radial-gradient(ellipse,rgba(140,80,70,.28),rgba(140,80,70,0) 70%);z-index:-1}
+.st-cast img{display:block;height:100%;width:auto;filter:drop-shadow(0 6px 10px rgba(120,60,50,.18))}
+.st-cast .cat{height:36%;transform-origin:50% 100%;animation:stBob 2.6s ease-in-out infinite}
+.st-cast .c2{height:34%;animation-delay:-.6s}.st-cast .c3{height:37%;animation-delay:-1.3s}.st-cast .c4{height:33%;animation-delay:-1.9s}
+.st-cast .hazal{margin:0 clamp(4px,1.2vw,14px);transform-origin:50% 100%;animation:stSway 5s ease-in-out infinite}
+#startBtn{position:relative;overflow:hidden;margin-top:6px;min-width:min(78vw,300px);padding:14px 34px;border:0;border-radius:999px;font-size:clamp(1.05rem,min(2.8vw,3.6vh),1.35rem);font-weight:600;
+  color:#fff;background:#d9a3a0;box-shadow:0 5px 0 #b97f7c,0 10px 24px rgba(180,100,100,.35);cursor:default;transition:transform .12s,box-shadow .12s,background .3s}
+#startBtn span{position:relative}
+#startBar{position:absolute;left:0;top:0;bottom:0;width:0;background:rgba(255,255,255,.28);transition:width .25s}
+#startBtn.ready{background:#e7807d;box-shadow:0 5px 0 #c05c59,0 10px 24px rgba(200,90,90,.4);cursor:pointer;animation:stPulse 2s ease-in-out infinite}
+#startBtn.ready #startBar{display:none}
+#startBtn.ready:hover{background:#ec8e8b}
+#startBtn:focus-visible{outline:3px solid #fff;outline-offset:3px}
+#startBtn.ready:active{transform:translateY(4px);box-shadow:0 1px 0 #c05c59,0 4px 10px rgba(200,90,90,.4)}
+.st-link{background:none;border:0;color:#a0675d;font-weight:500;text-decoration:underline;text-underline-offset:3px;padding:2px 8px}
+.st-link[hidden]{display:none}
+.st-keys{margin:2px 0 0;font-size:.9rem;font-weight:500;color:#9a6c62}
+@keyframes stFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-5px)}}
+@keyframes stBob{0%,100%{transform:translateY(0) scaleY(1)}50%{transform:translateY(-3%) scaleY(1.02)}}
+@keyframes stSway{0%,100%{transform:rotate(-.8deg)}50%{transform:rotate(.8deg)}}
+@keyframes stPulse{0%,100%{transform:scale(1)}50%{transform:scale(1.04)}}
+@media (pointer:coarse){.st-keys{display:none}}
+@media (max-height:500px){.st-in{gap:6px}.st-cast{height:38vh}#startBtn{padding:9px 28px}.st-sub{display:none}}
